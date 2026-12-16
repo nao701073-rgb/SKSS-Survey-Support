@@ -39,8 +39,11 @@ function filter(){
 }
 const resetFilter=()=>{get('query').value='';get('category').value='';filter();};
 get('query').addEventListener('input',filter);get('category').addEventListener('change',filter);get('reset-filter').addEventListener('click',()=>{resetFilter();get('query').focus();});
-get('enter').addEventListener('click',()=>{get('welcome').hidden=true;get('workspace').hidden=false;get('bar').hidden=false;document.body.classList.remove('at-entry');show('home');});
-get('leave').addEventListener('click',()=>{get('workspace').hidden=true;get('welcome').hidden=false;get('bar').hidden=true;document.body.classList.add('at-entry');menuOpen(false);resetFilter();get('hero-query').value='';selectCase(0);get('phase').selectedIndex=0;get('enter').focus();});
+function resetDemoLogin(){get('demo-login-id').value='';get('demo-login-password').value='';get('demo-login-password').type='password';get('demo-show-password').textContent='表示';get('demo-show-password').setAttribute('aria-pressed','false');get('demo-show-password').setAttribute('aria-label','見本のパスワードを表示');get('demo-login-status').textContent='';get('enter').disabled=true;}
+get('demo-fill').addEventListener('click',()=>{get('demo-login-id').value='skss-demo';get('demo-login-password').value='sample-only';get('demo-login-status').textContent='見本のIDとパスワードを入力しました。';get('enter').disabled=false;get('enter').focus();});
+get('demo-show-password').addEventListener('click',()=>{const b=get('demo-show-password'),p=get('demo-login-password'),show=p.type==='password';p.type=show?'text':'password';b.textContent=show?'非表示':'表示';b.setAttribute('aria-pressed',String(show));b.setAttribute('aria-label',show?'見本のパスワードを非表示':'見本のパスワードを表示');});
+get('enter').addEventListener('click',()=>{if(get('enter').disabled)return;resetDemoLogin();get('welcome').hidden=true;get('workspace').hidden=false;get('bar').hidden=false;document.body.classList.remove('at-entry');show('home');});
+get('leave').addEventListener('click',()=>{get('workspace').hidden=true;get('welcome').hidden=false;get('bar').hidden=true;document.body.classList.add('at-entry');menuOpen(false);resetFilter();get('hero-query').value='';selectCase(0);get('phase').selectedIndex=0;resetDemoLogin();get('demo-fill').focus();});
 get('to-report').addEventListener('click',()=>show('report'));
 get('phase').addEventListener('change',()=>clearReport('報告段階を変更しました。下書きを再作成してください。'));
 get('generate').addEventListener('click',()=>{
