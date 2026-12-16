@@ -15,9 +15,9 @@ const nav=[...document.querySelectorAll('nav button[data-view]')];
 let chosen=0;
 function menuOpen(open,focus=false){get('side').hidden=!open;get('shade').hidden=!open;get('menu').setAttribute('aria-expanded',String(open));if(focus)(open?get('menu-close'):get('menu')).focus();}
 function show(id){menuOpen(false);for(const b of nav){b.setAttribute('aria-pressed',String(b.dataset.view===id));get(b.dataset.view).hidden=b.dataset.view!==id;}get(id).querySelector('h2').focus();}
-function clearReport(msg=''){get('generated').hidden=true;get('report-state').textContent=msg;}
+function clearReport(msg=''){get('issue-status').textContent='';get('generated').hidden=true;get('report-state').textContent=msg;}
 function selectCase(i){
- chosen=i;const v=cases[i];get('case-title').textContent=v.id+'　'+v.name;for(const key of ['observation','statement','pending'])get(key).textContent=v[key];
+ chosen=i;const v=cases[i];get('memo-case').textContent=v.id+' ｜ '+v.name;get('label-preview').hidden=true;get('memo-observed').value='';get('memo-reported').value='';get('memo-status').textContent='';get('case-title').textContent=v.id+'　'+v.name;for(const key of ['observation','statement','pending'])get(key).textContent=v[key];
  [...get('caselist').children].forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));clearReport();
 }
 for(const [i,v] of cases.entries()){const b=node('button',null,'case');b.append(node('span',v.id),node('strong',v.name));b.addEventListener('click',()=>selectCase(i));get('caselist').append(b);}
@@ -44,9 +44,20 @@ get('leave').addEventListener('click',()=>{get('workspace').hidden=true;get('wel
 get('to-report').addEventListener('click',()=>show('report'));
 get('phase').addEventListener('change',()=>clearReport('報告段階を変更しました。下書きを再作成してください。'));
 get('generate').addEventListener('click',()=>{
- const v=cases[chosen];get('report-title').textContent=get('phase').value+' ｜ '+v.id+' '+v.name;
+ const v=cases[chosen];get('issue-status').textContent='';get('report-title').textContent=get('phase').value+' ｜ '+v.id+' '+v.name;
  for(const key of ['observation','statement','pending'])get('report-'+key).textContent=v[key];
  get('generated').hidden=false;get('report-state').textContent='架空案件から下書きを作成しました。';
 });
 get('print').addEventListener('click',()=>{if(!get('generated').hidden)window.print();});
+get('sample-type').addEventListener('change',()=>{get('label-preview').hidden=true;});
+get('label-generate').addEventListener('click',()=>{
+ const c=cases[chosen];get('label-title').textContent=c.name;get('label-case').textContent=c.id;
+ get('label-number').textContent='SAMPLE-'+c.id.slice(-3)+'-01';get('label-type').textContent=get('sample-type').value;
+ get('label-preview').hidden=false;
+});
+get('label-print').addEventListener('click',()=>{if(!get('label-preview').hidden)window.print();});
+function clearMemo(){get('memo-observed').value='';get('memo-reported').value='';}
+get('memo-fill').addEventListener('click',()=>{const c=cases[chosen];get('memo-observed').value=c.observation;get('memo-reported').value=c.statement;get('memo-status').textContent='架空の記載例を表示しました。';});
+get('memo-clear').addEventListener('click',()=>{clearMemo();get('memo-status').textContent='表示中のメモを消去しました。';});
+get('issue').addEventListener('click',()=>{if(!get('generated').hidden)get('issue-status').textContent='発行見本番号：DEMO-ISS-'+cases[chosen].id.slice(-3)+'（未提出・未保存）';});
 resetFilter();selectCase(0);
