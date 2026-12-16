@@ -22,3 +22,5 @@ body,button,input,select,textarea{font-family:var(--font-ui)}body{font-size:16px
 @media print{.main-search{background:#fff}}
 
 .module-card .module-icon{color:#fff}
+
+.welcome-mark{inline-size:clamp(68px,7vw,88px);block-size:auto;aspect-ratio:1 / 1;object-fit:contain;margin:0 auto 14px}.brand img{inline-size:44px;block-size:44px;object-fit:contain;flex:none}
