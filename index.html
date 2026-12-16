@@ -2,13 +2,13 @@
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'">
 <meta name="description" content="架空案件でサーベイ業務の流れを試せる独立した操作デモ。"><title>SKSS | サーベイ業務サポートシステム | 公開デモ</title>
-<link rel="icon" href="sk-brand-logo-v82.png" type="image/png"><link rel="stylesheet" href="style.css?v=0.6"><script src="app-demo-v07.js" defer></script></head>
+<link rel="icon" href="sk-brand-logo-v82.png" type="image/png"><link rel="stylesheet" href="style.css?v=0.6"><script src="app-demo-v071.js" defer></script></head>
 <body class="at-entry"><a class="skip" href="#main">本文へ移動</a>
 <header class="bar" id="bar" hidden><div class="wrap head"><button id="menu" class="icon" type="button" aria-label="メニューを開く" aria-controls="side" aria-expanded="false">☰</button><p class="brand"><img src="sk-brand-logo-v82.png" alt="SK" width="44" height="44"><b>SKSS</b><span>サーベイ業務サポートシステム</span></p><button id="leave">ログアウト</button></div></header>
-<main id="main" class="wrap"><section id="welcome" class="hero"><img class="welcome-mark" src="sk-brand-logo-square-v348.png" alt="SK" width="700" height="700" decoding="async" fetchpriority="high"><h1>サーベイ業務サポートシステム</h1><p>案件管理、資料検索、報告下書きを確認するための業務支援システムです。</p><article class="entry-card signin"><h2>ログイン</h2><p id="demo-login-help">公開デモです。ログイン操作に認証はありません。本番のID・パスワードは使用しません。</p>
+<main id="main" class="wrap"><section id="welcome" class="hero"><img class="welcome-mark" src="sk-brand-logo-square-v348.png" alt="SK" width="700" height="700" decoding="async" fetchpriority="high"><h1>サーベイ業務サポートシステム</h1><p>案件管理、資料検索、報告下書きを確認するための業務支援システムです。</p><article class="entry-card signin"><h2>ログイン</h2><p id="demo-login-help">公開デモです。見本IDは「skss-demo」、見本パスワードは「sample-only」です。本番のID・パスワードは入力しないでください。</p>
 <div class="signin-fields" aria-describedby="demo-login-help">
-<label for="demo-login-id">ログインID</label><input id="demo-login-id" type="text" readonly autocomplete="off" placeholder="ログインIDを入力してください" spellcheck="false">
-<label for="demo-login-password">パスワード</label><div class="signin-password"><input id="demo-login-password" type="password" readonly autocomplete="off" placeholder="パスワードを入力してください"><button id="demo-show-password" type="button" aria-label="見本のパスワードを表示" aria-pressed="false">表示</button></div>
+<label for="demo-login-id">ログインID</label><input id="demo-login-id" type="text" maxlength="40" autocapitalize="none" autocomplete="off" placeholder="ログインIDを入力してください" spellcheck="false">
+<label for="demo-login-password">パスワード</label><div class="signin-password"><input id="demo-login-password" type="password" maxlength="40" autocapitalize="none" autocomplete="off" placeholder="パスワードを入力してください"><button id="demo-show-password" type="button" aria-label="見本のパスワードを表示" aria-pressed="false">表示</button></div>
 <label class="signin-remember" for="demo-remember"><input id="demo-remember" type="checkbox">この端末でログイン状態を保持</label>
 <button id="enter" class="primary" type="button" disabled>ログイン</button>
 <button id="demo-forgot" class="signin-fill signin-forgot" type="button" aria-expanded="false" aria-controls="demo-forgot-help">パスワードを忘れた場合</button>
