@@ -1,0 +1,52 @@
+'use strict';
+const cases=Object.freeze([
+ {id:'SV-DEMO-001',name:'清掃状態の確認',observation:'点検口付近を目視し、当該範囲に目立つ残留物が見られないことを確認した。',statement:'立会者から、前日に清掃を実施したとの説明を受けた。',pending:'清掃記録は未照合。目視範囲外の状態は未確認。'},
+ {id:'SV-DEMO-002',name:'貨物の外観立会い',observation:'提示された架空の外装見本で、一か所の角部に変形を確認した。',statement:'立会者から、受入時に変形に気付いたとの説明を受けた。',pending:'変形の発生時期、内容物の状態および原因は未確認。'},
+ {id:'SV-DEMO-003',name:'サンプル記録の照合',observation:'提示された架空の採取記録と見本ラベルの識別番号が一致していた。',statement:'立会者から、当日の採取分であるとの説明を受けた。',pending:'採取条件および受渡記録は未照合。'}
+]);
+const sources=Object.freeze([
+ ['DEMO-REF-01','清掃記録の見本','社内資料','架空 第1版','記録項目の表示例'],
+ ['DEMO-REF-02','サーベイ検査用語集','外部資料','架空 第2版','資料の版表示の例'],
+ ['DEMO-REF-03','立会手順の所在確認例','確認待ち','版未確認','利用可否は判断しない'],
+ ['DEMO-REF-04','サンプル受渡記録の見本','社内資料','架空 第1版','記録照合の表示例']
+]);
+const get=id=>document.getElementById(id), node=(tag,txt,cls)=>{const e=document.createElement(tag);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e;};
+const nav=[...document.querySelectorAll('nav button[data-view]')];
+let chosen=0;
+function menuOpen(open,focus=false){get('side').hidden=!open;get('shade').hidden=!open;get('menu').setAttribute('aria-expanded',String(open));if(focus)(open?get('menu-close'):get('menu')).focus();}
+function show(id){menuOpen(false);for(const b of nav){b.setAttribute('aria-pressed',String(b.dataset.view===id));get(b.dataset.view).hidden=b.dataset.view!==id;}get(id).querySelector('h2').focus();}
+function clearReport(msg=''){get('generated').hidden=true;get('report-state').textContent=msg;}
+function selectCase(i){
+ chosen=i;const v=cases[i];get('case-title').textContent=v.id+'　'+v.name;for(const key of ['observation','statement','pending'])get(key).textContent=v[key];
+ [...get('caselist').children].forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));clearReport();
+}
+for(const [i,v] of cases.entries()){const b=node('button',null,'case');b.append(node('span',v.id),node('strong',v.name));b.addEventListener('click',()=>selectCase(i));get('caselist').append(b);}
+for(const b of nav)b.addEventListener('click',()=>show(b.dataset.view));
+for(const b of document.querySelectorAll('[data-go]'))b.addEventListener('click',()=>show(b.dataset.go));
+get('menu').addEventListener('click',()=>menuOpen(get('side').hidden,true));
+for(const key of ['menu-close','shade'])get(key).addEventListener('click',()=>menuOpen(false,true));
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!get('side').hidden){e.preventDefault();menuOpen(false,true);}});
+function homeSearch(){get('query').value=get('hero-query').value;get('category').value='';filter();show('sources');}
+get('hero-search').addEventListener('click',homeSearch);
+get('hero-query').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();homeSearch();}});
+const norm=s=>s.normalize('NFKC').toLowerCase().trim();
+function filter(){
+ const q=norm(get('query').value).split(/\s+/).filter(Boolean),c=get('category').value;
+ const result=sources.filter(a=>(!c||a[2]===c)&&q.every(t=>norm(a.join(' ')).includes(t)));
+ get('sources-list').replaceChildren();
+ for(const [id,title,kind,ver,note] of result){const a=node('article',null,'source');a.append(node('h3',title),node('p',[id,kind+'（架空）',ver].join(' ｜ ')),node('p',note+'・原本リンクなし'));get('sources-list').append(a);}
+ get('count').textContent=result.length?result.length+'件':'該当する資料はありません。';
+}
+const resetFilter=()=>{get('query').value='';get('category').value='';filter();};
+get('query').addEventListener('input',filter);get('category').addEventListener('change',filter);get('reset-filter').addEventListener('click',()=>{resetFilter();get('query').focus();});
+get('enter').addEventListener('click',()=>{get('welcome').hidden=true;get('workspace').hidden=false;get('bar').hidden=false;document.body.classList.remove('at-entry');show('home');});
+get('leave').addEventListener('click',()=>{get('workspace').hidden=true;get('welcome').hidden=false;get('bar').hidden=true;document.body.classList.add('at-entry');menuOpen(false);resetFilter();get('hero-query').value='';selectCase(0);get('phase').selectedIndex=0;get('enter').focus();});
+get('to-report').addEventListener('click',()=>show('report'));
+get('phase').addEventListener('change',()=>clearReport('報告段階を変更しました。下書きを再作成してください。'));
+get('generate').addEventListener('click',()=>{
+ const v=cases[chosen];get('report-title').textContent=get('phase').value+' ｜ '+v.id+' '+v.name;
+ for(const key of ['observation','statement','pending'])get('report-'+key).textContent=v[key];
+ get('generated').hidden=false;get('report-state').textContent='架空案件から下書きを作成しました。';
+});
+get('print').addEventListener('click',()=>{if(!get('generated').hidden)window.print();});
+resetFilter();selectCase(0);
