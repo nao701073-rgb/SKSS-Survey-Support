@@ -1,0 +1,6 @@
+
+#ref-work-categories{display:flex;flex-wrap:wrap;gap:.5rem;margin:1rem 0}
+#ref-work-categories button{min-height:44px;margin:0;line-height:1.25}
+#ref-work-categories button[aria-pressed=true]{background:#17446f;color:#fff;font-weight:700}
+#refs [data-ref-only][hidden]{display:none}
+#local-standard-results .ref-work-tag{display:inline-block;margin:.2rem 0;color:#314a60}
