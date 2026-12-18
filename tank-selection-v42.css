@@ -1,0 +1,8 @@
+#tank-word-result .tank-selection{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) minmax(6.5rem,auto);gap:.65rem;margin:.85rem 0}
+#tank-word-result .tank-selection>div{min-width:0;border:1px solid #c9dce9;border-radius:.55rem;background:#f4f8fb;padding:.55rem .7rem}
+#tank-word-result .tank-selection dt{font-size:.83rem;font-weight:700;color:#33566e;line-height:1.35}
+#tank-word-result .tank-selection dd{margin:.25rem 0 0;font-size:1rem;color:#173d59;line-height:1.35;overflow-wrap:anywhere}
+#tank-word-result .tank-selection dd small{display:block;font-size:.8rem;color:#42647e;margin-top:.2rem}
+#tank-word-result .tank-selection .tank-selection-symbol{background:#e6f2fb;text-align:center;align-content:center}
+#tank-word-result .tank-selection .tank-symbol-large{font-size:1.65rem;font-weight:800;margin-top:.1rem}
+@media(max-width:560px){#tank-word-result .tank-selection{grid-template-columns:repeat(2,minmax(0,1fr))}#tank-word-result .tank-selection .tank-selection-symbol{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:.4rem;text-align:left}#tank-word-result .tank-selection-symbol dd{margin:0}}
