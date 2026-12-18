@@ -1,0 +1,4 @@
+#refs .guide-eighth-index{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(16rem,100%),1fr));gap:.5rem;margin:.55rem 0 .85rem}
+#refs .guide-eighth-index>div{min-width:0;padding:.45rem .6rem;background:#f3f8fc;border:1px solid #d2e2ef;border-radius:.4rem}
+#refs .guide-eighth-index dt{font-weight:700;color:#143b5a}
+#refs .guide-eighth-index dd{margin:.18rem 0 0;color:#274f6d}
