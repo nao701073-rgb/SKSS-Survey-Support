@@ -53,7 +53,7 @@ function draw(d){
  for(const type of ['塗装タンク','ステンレスタンク']){
   const orig=legends.get(row.code+'|'+type+'|原文'), ja=legends.get(row.code+'|'+type+'|参考仮訳');
   if(!orig||!ja||orig.pdf!==ja.pdf)continue;
-  const x=mk('article');x.append(mk('h4',type),mk('h5','原文'),mk('p',orig.note),mk('h5','参考仮訳'),mk('p',ja.note),mk('small','表2｜冊子 '+orig.paper+'頁'));grid.append(x);
+  const x=mk('article');const heading=mk('h4',type==='塗装タンク'?'COATED TANKS':'STAINLESS STEEL TANKS');heading.lang='en';x.append(heading,mk('h5','原文'),mk('p',orig.note),mk('h5','参考仮訳'),mk('p',ja.note),mk('small','表2｜冊子 '+orig.paper+'頁'));grid.append(x);
  }
  if(grid.childNodes.length)result.append(grid);else result.append(mk('p','この端末では記号の説明はまだ未登録です。'));
  result.append(mk('small','出典：第8版、表1・冊子 '+row.paper+'頁。'));
