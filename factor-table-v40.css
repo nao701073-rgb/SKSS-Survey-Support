@@ -1,0 +1,7 @@
+#local-reference-results .cargo-factor-table{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;border:1px solid #c9dce9;border-radius:.55rem;overflow:hidden;margin:.5rem 0 .85rem;font-variant-numeric:tabular-nums;font-size:clamp(.86rem,2.5vw,1rem)}
+#local-reference-results .cargo-factor-table th,#local-reference-results .cargo-factor-table td{text-align:center;padding:.55rem .3rem;border-right:1px solid #d9e5ee;overflow-wrap:anywhere}
+#local-reference-results .cargo-factor-table th{background:#eaf3fa;color:#173d59;font-weight:700;border-bottom:1px solid #c9dce9}
+#local-reference-results .cargo-factor-table th:last-child,#local-reference-results .cargo-factor-table td:last-child{border-right:0}
+#local-reference-results .cargo-factor-table tbody td{background:#fff;font-size:1.02em;font-weight:600}
+#local-reference-results .cargo-factor-table .cargo-factor-source{text-align:left;background:#f4f8fb;padding:.5rem .65rem;border-top:1px solid #c9dce9;line-height:1.55;font-size:.87em;font-weight:400;color:#33566e}
+#local-reference-results .cargo-factor-source strong{display:block;font-size:.93em;color:#173d59}
