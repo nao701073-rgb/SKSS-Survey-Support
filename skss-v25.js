@@ -1,0 +1,344 @@
+'use strict';
+const $=id=>document.getElementById(id);
+const slot='skss.personal.vault.20261217.1';
+const enc=new TextEncoder(), dec=new TextDecoder('utf-8',{fatal:true});
+const b64=a=>{let s='';for(let i=0;i<a.length;i+=8192)s+=String.fromCharCode(...a.subarray(i,i+8192));return btoa(s);};
+const ub64=(s,n)=>{if(typeof s!=='string'||s.length>8000000)throw Error(); const a=Uint8Array.from(atob(s),c=>c.charCodeAt(0));if(n&&a.length!==n)throw Error();return a;};
+const random=n=>crypto.getRandomValues(new Uint8Array(n));
+const kdf=async(p,s)=>crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:s,iterations:600000},await crypto.subtle.importKey('raw',enc.encode(p),'PBKDF2',false,['deriveKey']),{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+const aad=(u,s)=>enc.encode('SKSS-PERSONAL-1:'+u+':'+s);
+let key=null, vault=null, seen=null, state=null, edit='', current='home', busy=false, pendingBackup=null, activeCase='', dirty=false, intake=[], business='';
+const labels={report:'サーベイレポート作成',memo:'現場メモ',record:'記録簿作成',label:'サンプルラベル'};
+const kinds=['未選択','ケミカル','オイル','バルク','マリン','保険'];
+const limits={id:50,number:80,title:120,kind:20,date:20,vessel:200,cargo:200,client:200,status:20,caseMemo:5000,fact:8000,statement:8000,pending:8000};
+const requestLimits={loadPort:100,dischargePlace:160,plannedDate:80,plannedQuantity:80,samplePlan:2000}; Object.assign(limits,requestLimits);
+const sampleFields=[['タンクNo.・採取場所','tank',100],['必要本数（計画）','requiredCount',6],['瓶容量（mL）','bottleMl',6],['実採取本数','actualCount',6],['封印No.','sealNo',100]];
+let recordMode='作業記録';
+const recordTypes=['作業記録','空槽確認','数量確認','見本採取','状態確認'];
+const fields={report:[['見出し（任意）','heading',100]],memo:[['現場メモ','body',8000]],record:[['作業内容・記録','body',8000]],label:[['サンプル番号','number',80],['採取場所・備考','body',600]]};
+const subKey=(p,b)=>p+':'+b;
+const workKey=()=>current==='record'?subKey(current,recordMode):(['report','memo'].includes(current)?subKey(current,business):current);
+const extraKeys=new Set([...['report','memo'].flatMap(p=>kinds.slice(1).map(k=>subKey(p,k))),...recordTypes.map(k=>subKey('record',k))]);
+function getDraft(c,p,k){const d=c.outputs[k];if(d)return d;if(p==='record'&&(c.outputs.record?.recordType??'作業記録')===recordMode)return c.outputs.record;return null;}
+function validateOutput(k,d){
+ const p=k.split(':')[0];if((!Object.hasOwn(fields,k)&&!extraKeys.has(k))||!d||Array.isArray(d))throw Error();
+ if(fields[p].some(([,name,n])=>typeof d[name]!=='string'||d[name].length>n))throw Error();
+ if(p==='label'&&d.copies!==undefined&&!['1','5','10'].includes(d.copies))throw Error();
+ if(p==='record'&&d.recordType!==undefined&&!recordTypes.includes(d.recordType))throw Error();
+ if(k==='record:見本採取')for(const [,name,n] of sampleFields){const v=d[name];if(typeof v!=='string'||v.length>n||(['requiredCount','bottleMl','actualCount'].includes(name)&&v&&!/^\d+$/.test(v)))throw Error();}
+}
+const say=t=>{$('status').textContent=t;};
+const norm=x=>String(x||'').normalize('NFKC').toLocaleLowerCase('ja').trim();
+const mayLeave=()=>!busy&&(!dirty||window.confirm('保存していない入力があります。移動しますか？'));
+function clean(){dirty=false;}
+window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
+function asVault(raw){if(typeof raw!=='string'||raw.length>8500000)throw Error();const v=JSON.parse(raw);if(!v||v.v!==1||typeof v.uid!=='string'||!v.uid.trim()||v.uid.length>40)throw Error();ub64(v.s,16);ub64(v.iv,12);if(ub64(v.box).length<16)throw Error();return v;}
+function decodeState(raw){const s=JSON.parse(raw);if(!s||!Array.isArray(s.cases)||s.cases.length>500)throw Error();const ids=new Set();for(const c of s.cases){if(c&&typeof c==='object'){c.client??='';c.status??='作業中';c.caseMemo??='';for(const k of Object.keys(requestLimits))c[k]??='';}if(!c||!c.id||ids.has(c.id)||Object.entries(limits).some(([k,n])=>typeof c[k]!=='string'||c[k].length>n)||!kinds.includes(c.kind))throw Error();ids.add(c.id);if(!c.outputs||typeof c.outputs!=='object'||Array.isArray(c.outputs))throw Error();for(const [k,d] of Object.entries(c.outputs))validateOutput(k,d);}return s;}
+async function seal(s,v,k){const iv=random(12),data=enc.encode(JSON.stringify(s));if(data.length>2600000)throw Error('保存容量の上限に達しました。');const box=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:aad(v.uid,v.s)},k,data);return {...v,iv:b64(iv),box:b64(new Uint8Array(box))};}
+async function openVault(v,k){return decodeState(dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:ub64(v.iv,12),additionalData:aad(v.uid,v.s)},k,ub64(v.box))));}
+async function save(next){next={...state,...next};if(!key||localStorage.getItem(slot)!==seen)throw Error('別のタブで変更されました。ロックして開き直してください。');const active=key, old=seen;const v=await seal(next,vault,active);if(key!==active||localStorage.getItem(slot)!==old)throw Error('状態が変わったため保存を中止しました。');const raw=JSON.stringify(v);localStorage.setItem(slot,raw);vault=v;seen=raw;state=next;}
+function showGate(){let exists=false;try{exists=localStorage.getItem(slot)!==null||Boolean(pendingBackup);$('restore-wrap').hidden=localStorage.getItem(slot)!==null;}catch{$('auth-message').textContent='このブラウザーでは保存を許可してください。';}
+$('entry-title').textContent=exists?'ログイン':'ログイン（初回登録）';$('entry-guide').textContent=exists?'ログインIDとパスワードを入力してください。':'このブラウザー専用のIDとパスワード（12文字以上）を登録します。別のブラウザーや端末とは同期しません。';$('confirm-wrap').hidden=exists;$('pw2').required=!exists;$('pw').autocomplete=exists?'current-password':'new-password';$('enter').textContent=exists?'ログイン':'登録して開始';}
+function hidePassword(){ $('pw').type='password';$('pw-show').textContent='表示';$('pw-show').setAttribute('aria-label','パスワードを表示');$('pw-show').setAttribute('aria-pressed','false'); }
+$('pw-show').onclick=()=>{const button=$('pw-show'),was=$('pw').type==='password';$('pw').type=was?'text':'password';button.textContent=was?'非表示':'表示';button.setAttribute('aria-pressed',String(was));button.setAttribute('aria-label',was?'パスワードを非表示':'パスワードを表示');};
+const keepSlot=slot+'.remember',keepMs=86400000;
+let returnWork=null, resumeActive=false;
+function rememberDB(mode,action){
+ return new Promise((resolve,reject)=>{
+  const q=indexedDB.open('skss-personal-device',1);
+  q.onupgradeneeded=()=>q.result.createObjectStore('device');
+  q.onerror=()=>reject(q.error);q.onblocked=()=>reject(Error());
+  q.onsuccess=()=>{const db=q.result;let tx;try{tx=db.transaction('device',mode);const request=action(tx.objectStore('device'));tx.oncomplete=()=>{db.close();resolve(request.result);};tx.onabort=tx.onerror=()=>{db.close();reject(tx.error);};}catch(e){db.close();reject(e);}};
+ });
+}
+async function clearRemember(){
+ try{localStorage.removeItem(keepSlot);}catch{}
+ try{await rememberDB('readwrite',s=>s.delete('resume'));}catch{}
+}
+async function saveRemember(){
+ const token=b64(random(24)), entry={token, uid:vault.uid, salt:vault.s, until:Date.now()+keepMs, key};
+ await rememberDB('readwrite',s=>s.put(entry,'resume'));
+ localStorage.setItem(keepSlot,token);
+}
+async function resumeRemember(){
+ let token;try{token=localStorage.getItem(keepSlot);}catch{return;}if(!token)return;
+ busy=true;$('enter').disabled=true;
+ try{
+  const raw=localStorage.getItem(slot),v=asVault(raw),r=await rememberDB('readonly',s=>s.get('resume'));
+  if(!r||r.token!==token||r.uid!==v.uid||r.salt!==v.s||!Number.isFinite(r.until)||r.until<=Date.now()||!r.key)throw Error();
+  const plain=await openVault(v,r.key);
+  if(localStorage.getItem(keepSlot)!==token||localStorage.getItem(slot)!==raw)return;
+  resumeActive=true;vault=v;seen=raw;state=plain;key=r.key;enter();
+ }catch{if(localStorage.getItem(keepSlot)===token)await clearRemember();}
+ finally{busy=false;$('enter').disabled=false;}
+}
+function scrub(){releaseChart();clearReferenceView();returnWork=null;resumeActive=false;$('label-print').replaceChildren();$('label-print').hidden=true;$('resume-work').hidden=true;closeMenu();$('function-search').value='';filterCards();$('work-header').hidden=true;document.body.classList.add('at-entry');hidePassword();key=vault=seen=state=pendingBackup=null;edit=activeCase='';intake=[];$('case-import').value='';$('import-summary').textContent='';$('commit-import').hidden=true;clean();$('case-search').value='';$('desk').hidden=true;$('gate').hidden=false;$('lock').hidden=true;$('auth').reset();$('auth-message').textContent='';$('case-form').reset();$('request-result').textContent='';$('case-list').replaceChildren();$('work-case').replaceChildren();$('work-fields').replaceChildren();$('preview').replaceChildren();$('preview').hidden=true;$('restore').value='';say('');showGate();$('uid').focus();}
+function enter(){$('work-header').hidden=false;document.body.classList.remove('at-entry');hidePassword();$('auth').reset();$('auth-message').textContent='';$('gate').hidden=true;$('desk').hidden=false;$('lock').hidden=false;page('home',true);void restoreChart(); }
+$('auth').addEventListener('submit',async e=>{e.preventDefault();if(busy)return;busy=true;$('enter').disabled=true;
+try{const uid=$('uid').value.trim(),pw=$('pw').value;const keep=$('remember').checked;const original=localStorage.getItem(slot),raw=original??pendingBackup;if(!uid)throw Error('ログインIDを入力してください。');if(raw===null){if([...pw].length<12||pw!==$('pw2').value)throw Error('パスワードは12文字以上で、確認欄と一致させてください。');const salt=random(16),k=await kdf(pw,salt),v=await seal({cases:[]},{v:1,uid,s:b64(salt)},k);if(localStorage.getItem(slot)!==null)throw Error('すでに登録されています。ログインしてください。');const data=JSON.stringify(v);localStorage.setItem(slot,data);key=k;vault=v;seen=data;state={cases:[]};}
+else {const v=asVault(raw),k=await kdf(pw,ub64(v.s,16));let plain;try{plain=await openVault(v,k);}catch{throw Error('IDまたはパスワードが違うか、保存データを開けません。');}if(uid!==v.uid||localStorage.getItem(slot)!==original)throw Error('IDまたはパスワードを確認してください。');if(original===null)localStorage.setItem(slot,raw);pendingBackup=null;key=k;vault=v;seen=raw;state=plain;}await clearRemember();let failed=false;if(keep){try{await saveRemember();resumeActive=true;}catch{failed=true;}}enter();if(failed)say('このブラウザーではログイン状態を保持できませんでした。');}
+catch(e){$('auth-message').textContent=e.message||'データを開けません。';$('pw').value='';$('pw2').value='';}
+finally{busy=false;$('enter').disabled=false;}});
+function option(v,t){const o=document.createElement('option');o.value=v;o.textContent=t;return o;}
+function lists(){const cases=state.cases,q=norm($('case-search').value);
+const matches=cases.filter(c=>[c.number,c.title,c.vessel,c.cargo].some(v=>norm(v).includes(q)));
+const choices=edit&&!matches.some(c=>c.id===edit)?[...cases.filter(c=>c.id===edit),...matches]:matches;
+$('case-list').replaceChildren(option('','案件を選択'),...choices.map(c=>option(c.id,c.number+' ｜ '+c.title)));
+$('case-list').value=edit;
+$('case-matches').textContent=q?matches.length+'件が一致':cases.length+'件登録済み';
+$('work-case').replaceChildren(option('',cases.length?'対象案件を選択してください':'登録済みの案件がありません'),...cases.map(c=>option(c.id,c.number+' ｜ '+c.title)));
+$('work-case').disabled=!cases.length;$('work-case').value=cases.some(c=>c.id===activeCase)?activeCase:'';
+$('count').textContent='このブラウザーの登録案件：'+cases.length+'件';}
+function loadCase(id){edit=id;if(id)activeCase=id;clean();$('request-text').value='';$('request-result').textContent='';const f=$('case-form'),c=state.cases.find(x=>x.id===id);f.reset();for(const k of Object.keys(limits).filter(x=>x!=='id'))if(c)f.elements.namedItem(k).value=c[k];$('case-list').value=id;}
+const pageIds=['home','cases','work','refs','ai','report-hub','memo-hub'];
+function filterCards(){const terms=norm($('function-search').value).split(/\s+/).filter(Boolean);let hits=0;for(const c of $('skCards').children){c.hidden=!terms.every(t=>norm(c.textContent).includes(t));if(!c.hidden)hits++;}$('function-count').textContent=hits+'件';$('no-hits').hidden=hits>0;}
+function closeMenu(){if($('menu-drawer').open)$('menu-drawer').close();$('menu-open').setAttribute('aria-expanded','false');}
+$('menu-open').onclick=()=>{if(!state||$('menu-drawer').open)return;$('menu-drawer').showModal();$('menu-open').setAttribute('aria-expanded','true');};
+$('menu-close').onclick=closeMenu;
+$('menu-drawer').addEventListener('close',()=> $('menu-open').setAttribute('aria-expanded','false'));
+$('menu-drawer').addEventListener('click',e=>{if(e.target===$('menu-drawer')&&(e.clientX>$('menu-drawer').getBoundingClientRect().right||e.clientX<0))closeMenu();});
+$('function-search').addEventListener('input',filterCards);filterCards();
+function page(p,initial=false,selected=''){if(!state||(!initial&&!mayLeave())||(!pageIds.includes(p)&&!Object.hasOwn(labels,p)))return false;if(dirty&&current==='cases')loadCase(edit);clean();current=p;business=selected;if(p==='record'){recordMode='作業記録';$('record-type').value=recordMode;}if(p!=='cases')returnWork=null;$('resume-work').hidden=!(p==='cases'&&returnWork);say('');for(const id of pageIds)$(id).hidden=id!==(Object.hasOwn(labels,p)?'work':p);$('go-home').hidden=p==='home';const nav=p==='report'?'report-hub':p==='memo'?'memo-hub':p;for(const b of document.querySelectorAll('nav [data-page]'))b.setAttribute('aria-current',b.dataset.page===nav?'page':'false');lists();if(p==='refs')renderLocalReferences();if(Object.hasOwn(labels,p)){ $('work-title').textContent=labels[p]+(business?' ｜ '+business:'');$('work-guide').textContent=p==='report'?'案件の事実・説明・未確認事項を分けた下書きです。':p==='label'?'同じ内容を1・5・10枚印刷できます。旧本番の正式Excel様式とは異なります。':'記録の下書き用です。旧本番の正式様式・Word出力は未移行です。';workFields();}return true;}
+for(const b of document.querySelectorAll('[data-page]'))b.addEventListener('click',()=>{if(page(b.dataset.page,false,b.dataset.business||''))closeMenu();});
+$('case-list').addEventListener('change',()=>{if(mayLeave())loadCase($('case-list').value);else $('case-list').value=edit;});
+$('case-search').addEventListener('input',()=>{if(state)lists();});
+$('case-form').addEventListener('input',()=>{dirty=true;});
+$('new').addEventListener('click',()=>{if(!mayLeave())return;loadCase('');lists();$('case-form').elements.number.focus();});
+$('case-form').addEventListener('submit',async e=>{e.preventDefault();if(busy||!state)return;busy=true;try{const data=Object.fromEntries(new FormData(e.currentTarget));for(const k of Object.keys(data))data[k]=data[k].trim();
+if(!data.number||!data.title)throw Error('案件番号と案件名を入力してください。');if(state.cases.some(c=>c.id!==edit&&c.number.normalize('NFKC').toLowerCase()===data.number.normalize('NFKC').toLowerCase()))throw Error('その案件番号はすでに登録されています。');if(!edit&&state.cases.length>=500)throw Error('登録できる案件は500件までです。');const old=state.cases.find(c=>c.id===edit),c={...data,id:old?.id||crypto.randomUUID(),outputs:old?.outputs||{}};await save({cases:old?state.cases.map(x=>x.id===c.id?c:x):[c,...state.cases]});edit=activeCase=c.id;clean();lists();loadCase(edit);say('案件を保存しました。');}catch(e){say(e.message||'保存できませんでした。');}finally{busy=false;}});
+function openCaseFromWork(fresh){
+ const target={page:current,kind:business};
+ if(!page('cases'))return;
+ returnWork=target;$('resume-work').hidden=false;$('case-search').value='';
+ if(fresh){loadCase('');$('case-form').elements.number.focus();}
+ lists();
+}
+$('work-new-case').onclick=()=>openCaseFromWork(true);
+$('work-manage-cases').onclick=()=>openCaseFromWork(false);
+$('resume-work').onclick=()=>{if(!returnWork)return;if(!edit){say('登録済み案件を選ぶか、新規案件を保存してください。');return;}activeCase=edit;const t=returnWork;page(t.page,false,t.kind);};
+const referenceItems=[...$('reference-links').children];
+$('reference-search').oninput=()=>{const q=norm($('reference-search').value);let n=0;for(const el of referenceItems){el.hidden=!norm(el.textContent).includes(q);if(!el.hidden)n++;}$('reference-count').textContent=n+'件';};
+$('reference-search').oninput();
+for(const v of recordTypes)$('record-type').append(option(v,v));
+$('record-type').onchange=()=>{const v=$('record-type').value;if(!mayLeave()){$('record-type').value=recordMode;return;}recordMode=v;clean();say('');workFields();};
+function workFields(){$('label-print').replaceChildren();$('label-print').hidden=true;const c=state.cases.find(x=>x.id===$('work-case').value);$('preview').hidden=true;$('print').disabled=true;$('work-form').hidden=!c;$('record-picker').hidden=current!=='record'||!c;$('work-fields').replaceChildren();$('work-selected').hidden=!c;$('work-selected').textContent=c?c.number+' ｜ '+c.title:'';$('work-case-help').textContent=!state.cases.length?'このブラウザーに案件がありません。「新規案件を登録」から作成できます。':(!c?'プルダウンから対象案件を選んでください。':'');if(!c)return;
+ const kOut=workKey(),saved=getDraft(c,current,kOut);
+ if(current==='label'){
+  const pick=document.createElement('label'),sel=document.createElement('select');pick.textContent='印刷枚数（同じ内容）';sel.name='copies';
+  for(const v of ['1','5','10'])sel.append(option(v,v+'枚'));
+  sel.value=saved?.copies||'1';pick.append(sel);$('work-fields').append(pick);
+ }
+ if(['memo','report'].includes(current)&&c.outputs[current]){
+  const d=document.createElement('details'),h=document.createElement('summary'),t=document.createElement('p');h.textContent='旧版の下書きを確認（業務区分未記録）';t.className='legacy-output';t.textContent=c.outputs[current].body||c.outputs[current].heading||'（空欄）';d.append(h,t);$('work-fields').append(d);
+ }
+ if(current==='record'&&recordMode==='見本採取'&&c.samplePlan){const s=document.createElement('p');s.className='legacy-output';s.textContent='【依頼書の採取計画】 '+c.samplePlan;$('work-fields').append(s);}
+ const fs=current==='record'&&recordMode==='見本採取'?[...sampleFields,...fields[current]]:fields[current];
+ for(const [label,k,n] of fs){const l=document.createElement('label');l.textContent=label;const x=document.createElement(n>150?'textarea':'input');x.name=k;x.maxLength=n;x.value=saved?.[k]||'';if(['requiredCount','bottleMl','actualCount'].includes(k)){x.inputMode='numeric';x.pattern='[0-9]{1,6}';}if(current==='label'&&k==='number')x.required=true;l.append(x);$('work-fields').append(l);}}
+
+$('work-case').addEventListener('change',()=>{if(!mayLeave()){$('work-case').value=activeCase;return;}activeCase=$('work-case').value;clean();say('');workFields();});
+$('work-form').addEventListener('input',e=>{if(e.target.id==='record-type')return;dirty=true;$('print').disabled=true;$('preview').hidden=true;$('label-print').hidden=true;});
+$('work-form').addEventListener('submit',async e=>{e.preventDefault();if(busy||!state)return;const p=current,c=state.cases.find(x=>x.id===$('work-case').value);if(!c)return;busy=true;try{const d=Object.fromEntries(new FormData(e.currentTarget));for(const k of Object.keys(d))d[k]=d[k].trim();const k=workKey();if(p==='record')d.recordType=recordMode;validateOutput(k,d);if(p==='label'&&!d.number)throw Error('サンプル番号を入力してください。');await save({cases:state.cases.map(x=>x.id===c.id?{...x,outputs:{...x.outputs,[k]:d}}:x)});if(current!==p||$('work-case').value!==c.id)return;clean();const lines=[labels[p]+(business?' ｜ '+business:'')+(p==='label'?'（汎用）':'（下書き）'),c.number+' ｜ '+c.title,[c.kind,c.date,c.vessel,c.cargo,c.client&&'依頼者：'+c.client].filter(Boolean).join(' ｜ ')];if(p!=='label'&&(c.loadPort||c.dischargePlace))lines.push('積地・揚地：'+[c.loadPort,c.dischargePlace].filter(Boolean).join(' ／ '));if(p!=='label'&&(c.plannedDate||c.plannedQuantity))lines.push('【依頼書の予定・実績ではない】', [c.plannedDate,c.plannedQuantity].filter(Boolean).join(' ｜ '));if(p==='report'){if(d.heading)lines.push(d.heading);lines.push('【確認した事実】',c.fact,'【関係者からの説明】',c.statement,'【未確認事項】',c.pending);}else if(p==='label'){lines.push('サンプル番号：'+d.number,d.body,'印刷枚数：'+d.copies+'枚（同じ内容）');fillLabelPrint(c,d);}else if(p==='record'){lines.push('記録簿区分：'+d.recordType);if(d.recordType==='見本採取'){if(d.tank)lines.push('タンクNo.・採取場所：'+d.tank);if(c.samplePlan||d.requiredCount||d.bottleMl){lines.push('【採取計画】',...[c.samplePlan,d.requiredCount&&('必要本数：'+d.requiredCount),d.bottleMl&&('瓶容量：'+d.bottleMl+' mL')].filter(Boolean));}lines.push('【採取実績】',d.actualCount!==''?'実採取本数：'+d.actualCount:'実採取本数：未入力');if(d.sealNo)lines.push('封印No.：'+d.sealNo);}lines.push('【作業内容・記録】',d.body);}else lines.push(d.body);$('preview').textContent=lines.join('\n');$('preview').hidden=false;$('print').disabled=false;say('このブラウザーに保存しました。');}catch(e){say(e.message||'保存できませんでした。');}finally{busy=false;}});
+function fillLabelPrint(c,d){
+ const box=$('label-print');box.replaceChildren();
+ const qty=['1','5','10'].includes(d.copies)?Number(d.copies):1;
+ for(let i=0;i<qty;i++){const el=document.createElement('section');el.className='print-label';
+  for(const text of ['サンプルラベル（汎用）','番号：'+d.number,'案件：'+c.number,'本船：'+c.vessel,'貨物：'+c.cargo,'施検日：'+c.date,d.body]){
+   const row=document.createElement('div');row.textContent=text;el.append(row);
+  }
+  box.append(el);
+ }
+ box.hidden=false;
+}
+$('print').onclick=()=>{if(state&&!$('preview').hidden)window.print();};
+$('backup').onclick=()=>{if(!state)return;const url=URL.createObjectURL(new Blob([seen],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='SKSS-encrypted-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+$('restore').onchange=async()=>{const file=$('restore').files[0];pendingBackup=null;showGate();if(!file||busy||localStorage.getItem(slot)!==null)return;if(file.size>8500000){$('auth-message').textContent='バックアップが大きすぎます。';return;}try{const raw=await file.text(),v=asVault(raw);pendingBackup=raw;showGate();$('uid').value=v.uid;$('auth-message').textContent='バックアップを選択しました。元のパスワードで開いてください。';$('pw').focus();}catch{$('auth-message').textContent='バックアップを読み込めませんでした。';}};
+$('lock').onclick=()=>{if(mayLeave()){scrub();void clearRemember();}};
+window.addEventListener('storage',e=>{if((e.key===slot&&state&&e.newValue!==seen)||(e.key===keepSlot&&resumeActive&&!e.newValue))scrub();});
+window.addEventListener('pageshow',e=>{if(e.persisted)scrub();});
+showGate();
+
+function previewImport(list){if(!Array.isArray(list)||list.length>500)throw Error('案件一覧JSON（最大500件）を選んでください。');const seenNames=new Set(state.cases.map(c=>norm(c.number)));let skip=0,bad=0;const candidates=[];
+for(const row of list){const valid=row&&typeof row==='object'&&!Array.isArray(row), text=(k,max)=>{const v=row[k];if(v===null||v===undefined)return '';if(typeof v!=='string'||v.length>max)throw Error();return v.trim();};
+try{if(!valid)throw Error();const number=text('no',80),vessel=text('vessel',200),cargo=text('cargo',200),date=text('date',20),client=text('client',200),memo=text('memo',5000),status=text('status',20);
+if(!number||(date&&!/^\d{4}-\d{2}-\d{2}$/.test(date)))throw Error();
+if(seenNames.has(norm(number))){skip++;continue;}seenNames.add(norm(number));candidates.push({id:crypto.randomUUID(),number,title:number,kind:'未選択',date,vessel,cargo,client,caseMemo:memo,...Object.fromEntries(Object.keys(requestLimits).map(k=>[k,''])),status:['作業中','確認待ち','完了'].includes(status)?status:'作業中',fact:'',statement:'',pending:'',outputs:{}});}catch{bad++;}}
+return {candidates,skip,bad};}
+$('case-import').onchange=async()=>{const f=$('case-import').files[0];$('case-import').value='';intake=[];$('commit-import').hidden=true;$('import-summary').textContent='';if(!f||busy||!state)return;if(f.size>4500000){$('import-summary').textContent='ファイルが大きすぎます。';return;}const active=state;try{const raw=JSON.parse((await f.text()).replace(/^﻿/,''));if(active!==state)return;const v=previewImport(Array.isArray(raw)?raw:raw?.cases);intake=v.candidates;$('import-summary').textContent=`追加候補 ${intake.length}件／重複 ${v.skip}件／形式不一致 ${v.bad}件。元データに業務区分がないため、取り込み後に案件ごとに確認してください。`;$('commit-import').hidden=!intake.length;}catch(e){$('import-summary').textContent=e.message||'案件一覧JSONを読み込めません。';}};
+$('commit-import').onclick=async()=>{if(busy||!state||!intake.length)return;busy=true;try{const names=new Set(state.cases.map(c=>norm(c.number)));const c=intake.filter(x=>!names.has(norm(x.number)));if(state.cases.length+c.length>500)throw Error('取り込み後の案件数が500件を超えるため追加できません。');if(c.length)await save({cases:[...c,...state.cases]});intake=[];$('commit-import').hidden=true;$('import-summary').textContent=c.length+'件を追加しました。他の案件は変更していません。';lists();}catch(e){$('import-summary').textContent=e.message||'追加できませんでした。';}finally{busy=false;}};
+$('read-request').onclick=()=>{
+ if(!state)return;
+ const rules={number:/^(受注番号|案件番号|request no\.?)$/i,client:/^(依頼者|applicant)$/i,vessel:/^(本船|船名|re|vessel)$/i,cargo:/^(貨物|貨物名|cargo)$/i,loadPort:/^(積地|積港|loading at\/on)$/i,dischargePlace:/^(揚地|揚港|検査場所|揚地・施検場所|discharging at\/on)$/i,plannedDate:/^(揚荷予定|施検予定|予定日)$/i,plannedQuantity:/^(依頼数量・単位|依頼数量|予定数量)$/i};
+ const pending=Object.create(null), duplicates=new Set();
+ const add=(k,v)=>{if(pending[k]&&pending[k]!==v)duplicates.add(k);else if(v)pending[k]=v;};
+ for(const line of $('request-text').value.normalize('NFKC').split(/\r?\n/)){const m=line.trim().match(/^([^:]{1,55}):\s*(.+)$/);if(!m)continue;const key=m[1].trim(),value=m[2].trim();
+  if(/^Cargo\s*\/\s*Quantity$/i.test(key)){const pair=value.match(/^(.+?)\s+([約~]?\s*[0-9][\d,. ]*\s*(?:MT|M\/T|T|KL|kg))$/i);if(pair){add('cargo',pair[1].trim());add('plannedQuantity',pair[2].trim());}continue;}
+  for(const [k,r] of Object.entries(rules))if(r.test(key))add(k,value);
+ }
+ const f=$('case-form');let n=0;for(const [k,v] of Object.entries(pending)){const ctl=f.elements.namedItem(k);if(!ctl||ctl.value||duplicates.has(k)||v.length>limits[k])continue;if(k==='number'&&!/^[A-Za-z0-9][A-Za-z0-9_.\/-]{2,79}$/.test(v))continue;ctl.value=v;n++;}
+ $('request-result').textContent=n?'候補 '+n+'件を空欄に入れました。原本と照合してから案件を保存してください。':'入力できる空欄がありません。重複・読み取り不明の項目は手入力してください。';if(n)dirty=true;
+};
+void resumeRemember();
+
+function validateReferencePack(x){
+ const valid=(r,n)=>Array.isArray(r)&&r.length===n&&r.every(v=>typeof v==='string'&&v.length<=480)&&r[0].trim();
+ if(!x||x.format!=='skss-reference-pack/1'||!Array.isArray(x.cargo)||x.cargo.length>2000||
+    !Array.isArray(x.references)||x.references.length>600||
+    !x.cargo.every(r=>valid(r,12)&&r[2]+r[3]&&['目視済（原表）','目視未確認','機械照合・目視未確認'].includes(r[5]))||
+    !x.references.every(r=>valid(r,4)&&r[2].trim()))throw Error('SKSS用の資料移行パックではありません。');
+ const tankSource=x.tankSource??'';
+ if(typeof tankSource!=='string'||(tankSource&&!/^libfile_[a-f0-9]{32}$/.test(tankSource)))throw Error('原本の参照先が正しくありません。');
+ const pages=Object.entries(x.tankPages??{});
+ if(pages.length>8||pages.some(([k,b])=>!/^(?:[2-9][0-9]|10[0-3])$/.test(k)||typeof b!=='string'||b.length>175000||!/^UklGR[A-Za-z0-9+/=]+$/.test(b)||atob(b.slice(0,16)).slice(8,12)!=='WEBP'))throw Error('原表の画像形式が正しくありません。');
+ return {format:x.format,cargo:x.cargo,references:x.references,tankSource,tankPages:Object.fromEntries(pages)};
+}
+function clearReferenceView(){
+ $('local-reference-import').value='';$('local-reference-search').value='';
+ $('local-reference-status').textContent='';$('local-reference-count').textContent='';
+ $('local-reference-results').replaceChildren();$('local-reference-choice').replaceChildren();$('local-reference-choice').disabled=true;$('local-reference-choice-label').hidden=true;referenceChoices=[];renderTankSource(true);
+}
+
+let referenceChoices=[];
+function drawReferenceChoice(){
+ const out=$('local-reference-results'),choice=$('local-reference-choice');
+ out.replaceChildren();
+ if(!state||!key)return;
+ if(choice.value==='')return;
+ const e=referenceChoices[Number(choice.value)];
+ if(!e)return;
+ const li=document.createElement('li'),heading=document.createElement('strong');
+ heading.textContent=e.title;li.append(heading);
+ for(const line of e.lines.filter(Boolean)){
+   const p=document.createElement('p');p.textContent=line;li.append(p);
+ }
+ out.append(li);
+}
+function referenceFallback(){
+ return Array.from($('tank-from').options)
+  .filter(o=>/^\d+$/.test(o.value))
+  .map(o=>({title:o.textContent.split('｜').slice(1).join('｜'),match:o.textContent,lines:['Tank Cleaning Guideの品名索引です。係数や原表の詳細は、この端末に資料を取り込んだ後に表示されます。']}));
+}
+function renderLocalReferences(){
+ const out=$('local-reference-results'),note=$('local-reference-count'),choice=$('local-reference-choice');
+ out.replaceChildren();choice.replaceChildren();choice.disabled=true;$('local-reference-choice-label').hidden=true;referenceChoices=[];
+ if(!state||!key){renderTankSource(true);return;}
+ let p;
+ if(state.referencePack)try{p=validateReferencePack(state.referencePack);}catch{note.textContent='保存した資料を開けません。ホームの「端末のデータをバックアップ」から取り込み直してください。';}
+ renderTankSource();
+ const words=norm($('local-reference-search').value).split(/\s+/).filter(Boolean);
+ if(!words.length){note.textContent=p?'品名・資料名の一部を入力してください。':'この端末では資料が未登録です。品名候補の表示はできます。';return;}
+ const alias={methanol:'メタノール',toluene:'トルエン',isohexane:'イソヘキサン','iso hexane':'イソヘキサン'};
+ const display=p?[
+  ...p.cargo.map(r=>({title:r[0],match:[r[0],r[1],alias[norm(r[0])]||''].join(' '),
+  lines:[r[1],r[2],r[3],r[4],r[5],
+   r[2]?'検索Excelの記載：△SG/℃ '+(r[6]||'空欄')+'、△Vol/℃ '+(r[7]||'空欄')+'、Density@15℃ '+(r[8]||'空欄')+'。':'',
+   r[5]==='目視済（原表）'?'原表の記載：△SG/℃ '+(r[9]||'空欄')+'、△Vol/℃ '+(r[10]||'空欄')+'、SG 15/4℃ '+(r[11]||'空欄')+'。':r[3]?'原表の係数は原典照合前のため数値を表示していません。':'',
+   '出典参照用。密度と比重は別項目。業務計算・自動転記には使いません。']})),
+  ...p.references.map(r=>({title:r[0],match:r.join(' '),lines:r.slice(1)}))]:referenceFallback();
+ const hits=display.filter(e=>words.every(w=>norm(e.match).includes(w)));
+ note.textContent=hits.length?hits.length+'件'+(hits.length>40?'（先頭40件）':'')+(p?'':'・品名索引のみ。詳細資料は未登録です。'):(p?'一致する候補がありません。':'候補がありません。参考資料の取込はホームの「端末のデータをバックアップ」から行えます。');
+ if(!hits.length)return;
+ referenceChoices=hits.slice(0,40);
+ if(referenceChoices.length===1){
+   const prompt=option('','候補を選んでください');prompt.disabled=true;choice.append(prompt);
+ }
+ for(const [i,e] of referenceChoices.entries())choice.append(option(String(i),e.title));
+ choice.selectedIndex=referenceChoices.length===1?0:-1;
+ choice.size=Math.min(5,Math.max(2,choice.options.length));
+ choice.disabled=false;$('local-reference-choice-label').hidden=false;
+}
+$('local-reference-search').addEventListener('input',renderLocalReferences);
+$('local-reference-search').addEventListener('keydown',e=>{
+ if(e.key!=='ArrowDown'&&e.key!=='Enter')return;
+ const c=$('local-reference-choice');if(c.disabled||!referenceChoices.length)return;
+ e.preventDefault();c.value='0';c.focus();drawReferenceChoice();
+});
+$('local-reference-choice').addEventListener('change',drawReferenceChoice);
+$('local-reference-add').onclick=()=>$('local-reference-import').click();
+$('local-reference-import').onchange=async()=>{
+ const f=$('local-reference-import').files[0], active=key;
+ if(!f||busy||!state||!active)return;
+ busy=true;
+ try{
+   if(/\.pdf$/i.test(f.name)){await installChart(f);if(key===active)$('local-reference-status').textContent='原表をこのブラウザーに保存しました。';return;}
+   if(f.size>1500000)throw Error('資料移行パックが大きすぎます。');
+   const p=validateReferencePack(JSON.parse(await f.text()));
+   if(key!==active||!state)return;
+   const prior=state.referencePack?validateReferencePack(state.referencePack):{cargo:[],references:[]};
+   const unique=(a,b)=>[...new Map([...a,...b].map(r=>[JSON.stringify(r),r])).values()];
+   const merged=validateReferencePack({format:p.format,tankSource:prior.tankSource||p.tankSource,tankPages:{...p.tankPages,...prior.tankPages},cargo:unique(prior.cargo,p.cargo),references:unique(prior.references,p.references)});
+   if(merged.cargo.length===prior.cargo.length&&merged.references.length===prior.references.length&&merged.tankSource===(prior.tankSource||'')&&Object.keys(merged.tankPages).length===Object.keys(prior.tankPages||{}).length){
+     $('local-reference-status').textContent='この資料はすでに取り込み済みです。';
+   }else{
+     await save({referencePack:merged});$('local-reference-status').textContent='既存の案件と資料を残して追加しました。';
+   }
+   renderLocalReferences();
+ }catch(e){if(key===active)$('local-reference-status').textContent='取り込みできませんでした。'+(e instanceof SyntaxError?'JSON形式を確認してください。':e.message);}
+ finally{busy=false;$('local-reference-import').value='';}
+};
+
+
+
+const chartDigest='bb5d99957a549d3e1c88acec6121f6b2c889564609b18894828c14955196a24c';
+const chartLength=11998034;
+let chartUrl='';
+const chartAAD=enc.encode('SKSS Tank Cleaning Guide 1974 local encrypted original v1');
+function chartDb(mode,keyName,value){
+ return new Promise((resolve,reject)=>{
+  const q=indexedDB.open('skss-private-reference-pdf-v1',1);
+  q.onupgradeneeded=()=>q.result.createObjectStore('documents');
+  q.onerror=()=>reject(Error('端末の資料保存を開けません。'));
+  q.onblocked=()=>reject(Error('別のタブを閉じて、開き直してください。'));
+  q.onsuccess=()=>{
+   const db=q.result;
+   try{
+    const tx=db.transaction('documents',mode),store=tx.objectStore('documents'),req=mode==='readonly'?store.get(keyName):store.put(value,keyName);
+    tx.oncomplete=()=>{db.close();resolve(req.result);};tx.onerror=tx.onabort=()=>{db.close();reject(Error('端末の資料保存に失敗しました。'));};
+   }catch(e){db.close();reject(e);}
+  };
+ });
+}
+function releaseChart(){
+ if(chartUrl)URL.revokeObjectURL(chartUrl);chartUrl='';
+ const frame=$('tank-full-preview');frame.hidden=true;frame.removeAttribute('src');
+}
+async function chartHash(raw){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',raw)),x=>x.toString(16).padStart(2,'0')).join('');}
+async function installChart(file){
+ const active=key,slotId=vault?.s;if(!active||!slotId)return;
+ if(file.size!==chartLength)throw Error('登録対象は1974年版の原本PDFです。');
+ const raw=await file.arrayBuffer();
+ if(await chartHash(raw)!==chartDigest)throw Error('照合した原本PDFではありません。現在の登録内容は変更していません。');
+ const iv=random(12),box=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:chartAAD},active,raw);
+ if(key!==active||vault?.s!==slotId)return;
+ await chartDb('readwrite',slotId,{iv,box});
+ if(key!==active||vault?.s!==slotId)return;
+ releaseChart();chartUrl=URL.createObjectURL(new Blob([raw],{type:'application/pdf'}));renderTankSource();
+}
+async function restoreChart(){
+ const active=key,slotId=vault?.s;if(!active||!slotId)return;
+ try{
+  const data=await chartDb('readonly',slotId);if(!data||!data.iv||data.box?.byteLength!==chartLength+16)return;
+  const raw=await crypto.subtle.decrypt({name:'AES-GCM',iv:data.iv,additionalData:chartAAD},active,data.box);
+  if(key!==active||vault?.s!==slotId||chartUrl)return;
+  chartUrl=URL.createObjectURL(new Blob([raw],{type:'application/pdf'}));renderTankSource();
+ }catch{}
+}
+function renderTankSource(clear=false){
+ const a=$('tank-open'),s=$('tank-source-status'),box=$('tank-preview'),img=$('tank-preview-image'),frame=$('tank-full-preview');
+ const p=!clear&&key&&state?.referencePack;
+ const n=Number($('tank-match').dataset.pdfPage);
+ const mapped=Number.isInteger(n)&&n>=20&&n<=103;
+ const full=!clear&&key&&chartUrl;
+ const thumb=mapped&&!full?p?.tankPages?.[String(n)]:null;
+ if(thumb){img.src='data:image/webp;base64,'+thumb;box.hidden=false;}
+ else{img.removeAttribute('src');box.hidden=true;}
+ const loc=full&&mapped?full+'#page='+n:'';
+ if(loc){if(frame.getAttribute('src')!==loc)frame.src=loc;frame.hidden=false;}
+ else{frame.hidden=true;frame.removeAttribute('src');}
+ if(full){
+   a.href=loc||full;a.hidden=false;a.textContent=mapped?'原本PDFを別タブで開く（'+n+'ページ）':'原本PDFを開く';s.textContent='';
+ }else if(typeof p?.tankSource==='string'&&/^libfile_[a-f0-9]{32}$/.test(p.tankSource)){
+   a.href='https://chatgpt.com/library?file_id='+encodeURIComponent(p.tankSource);
+   a.hidden=false;a.textContent=mapped?'原本PDFを開く（'+n+'ページ）':'原本PDFを開く';s.textContent='';
+ }else{a.removeAttribute('href');a.hidden=true;s.textContent=clear?'':'原表はまだ登録されていません。';}
+}
+window.addEventListener('pagehide',releaseChart);
