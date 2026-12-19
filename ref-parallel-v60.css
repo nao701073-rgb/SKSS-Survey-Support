@@ -1,0 +1,14 @@
+.ref-parallel{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);margin:1.3rem 0 1rem;line-height:1.62;overflow-wrap:anywhere}
+.ref-parallel .ref-pair{display:contents}
+.ref-parallel h2,.ref-parallel p{margin:0;padding:.65rem .8rem;border-bottom:1px solid #dfe7ef}
+.ref-parallel h2{font-size:1rem;background:#edf4fa}
+.ref-parallel .ref-pair > :nth-child(2){border-left:1px solid #dfe7ef}
+.ref-parallel .ref-pair-section p{font-weight:700;background:#f7fafc}
+.ref-mobile-label{display:none}
+@media(max-width:650px){
+ .ref-parallel{display:block}
+ .ref-parallel > h2{position:absolute;clip-path:inset(50%);pointer-events:none}
+ .ref-parallel .ref-pair{display:block;border-bottom:1px solid #c9d9e8;padding:.35rem 0}
+ .ref-parallel .ref-pair p,.ref-parallel .ref-pair > :nth-child(2){border:0;padding:.35rem .4rem}
+ .ref-mobile-label{display:block;font-size:.73rem;font-weight:600;color:#48637b}
+}
