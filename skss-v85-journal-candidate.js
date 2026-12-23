@@ -1159,7 +1159,29 @@ function validateTank8Matrix(x){
    if(cells.length!==w||cells.some(v=>!(/^(?:[A-Z]{1,3}|[0-9]{1,2}|[.~])$/u).test(v)))fail();
   }
  }
- return x;
+ const styles=x.styles??[];
+ if(!Array.isArray(styles)||styles.length>9522||(styles.length&&x.source!=='0da3a54d3ca206fc45c5cb7b8cdf9a32a251ef2866d89ebcd0e987c05a8f2978'))fail();
+ const food=new Set([48,53,65,68,69,182,196,235,238,303,308,309,310,311,312,314,315,353,354,355,358,363,366]),allowedStyles=new Set(['bi','bu','plain','i','iu','u']),knownCodes=new Set('A AA B BB C CC D DD E EE F FF G GG H HH J JJ K KK L LL M MM N NN O OO P R S T U V W Y Z'.split(' ')),cells=new Map(x.blocks),keys=new Set();
+ for(const row of styles){
+  if(!Array.isArray(row)||row.length!==4)fail();
+  const [f,t,code,style]=row,key=f+':'+t;
+  if(!Number.isInteger(f)||f<1||f>415||!food.has(t)||f===t||keys.has(key)||typeof code!=='string'||!knownCodes.has(code)||!allowedStyles.has(style))fail();
+  const page=15+Math.floor((f-1)/25)*17+Math.floor((t-1)/25),block=cells.get(page);
+  if(!block||block[(f-1)%25].split(' ')[(t-1)%25]!=='~')fail();
+  keys.add(key);
+ }
+ const annotations=x.annotations??[],annKeys=new Set();
+ if(!Array.isArray(annotations)||annotations.length>1024||(annotations.length&&x.source!=='0da3a54d3ca206fc45c5cb7b8cdf9a32a251ef2866d89ebcd0e987c05a8f2978'))fail();
+ const holdKinds=new Set(['handwritten-circle','faint-handwritten-circle','other-unresolved-annotation']);
+ for(const row of annotations){
+  if(!Array.isArray(row)||row.length!==4)fail();
+  const [f,t,code,kind]=row,k=f+':'+t;
+  if(!Number.isInteger(f)||!Number.isInteger(t)||f<1||f>415||t<1||t>415||f===t||annKeys.has(k)||!knownCodes.has(code)||!holdKinds.has(kind))fail();
+  const p=15+Math.floor((f-1)/25)*17+Math.floor((t-1)/25),block=cells.get(p);
+  if(!block||block[(f-1)%25].split(' ')[(t-1)%25]!==code)fail();
+  annKeys.add(k);
+ }
+ return {edition:8,source:x.source,products:x.products,blocks:x.blocks,...(styles.length?{styles}:{}),...(annotations.length?{annotations}:{})};
 }
 function mergeTank8Matrix(a,b){
  if(!a||!b)return a||b;
@@ -1172,7 +1194,19 @@ function mergeTank8Matrix(a,b){
   }
   return [...m].sort((u,v)=>u[0]-v[0]);
  };
- return {edition:8,source:a.source,products:combine(a.products,b.products),blocks:combine(a.blocks,b.blocks)};
+ const styles=new Map();
+ for(const row of [...(a.styles||[]),...(b.styles||[])]){
+  const key=row[0]+':'+row[1];
+  if(styles.has(key)&&JSON.stringify(styles.get(key))!==JSON.stringify(row))throw Error('第8版の書体照合結果が一致しないため、既存データは変更しません。');
+  styles.set(key,row);
+ }
+ const annotations=new Map();
+ for(const row of [...(a.annotations||[]),...(b.annotations||[])]){
+  const key=row[0]+':'+row[1];
+  if(annotations.has(key)&&JSON.stringify(annotations.get(key))!==JSON.stringify(row))throw Error('原表の注記照合結果が一致しないため、既存データは変更しません。');
+  annotations.set(key,row);
+ }
+ return validateTank8Matrix({edition:8,source:a.source,products:combine(a.products,b.products),blocks:combine(a.blocks,b.blocks),...(styles.size?{styles:[...styles.values()].sort((u,v)=>u[0]-v[0]||u[1]-v[1])}:{}),...(annotations.size?{annotations:[...annotations.values()].sort((u,v)=>u[0]-v[0]||u[1]-v[1])}:{})});
 }
 
 function validateApiTranslations(x,refs){

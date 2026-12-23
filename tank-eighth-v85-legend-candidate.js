@@ -71,14 +71,22 @@ function extract(rows,matrix,bodies=[],parallel=[]){
   if(caution||generalNote||type==='共通注記')save(notePairs,caution?'CAUTION':generalNote?'GENERAL':code,v);
   else save(longLegends,code+'|'+type,v);
  }
- const blocks=new Map(matrix?.blocks??[]);
+ const blocks=new Map(matrix?.blocks??[]),styles=new Map((matrix?.styles??[]).map(r=>[r[0]+':'+r[1],r])),annotations=new Map((matrix?.annotations??[]).map(r=>[r[0]+':'+r[1],r]));
  for(const [id,name] of matrix?.products??[])if(!products.has(String(id)))products.set(String(id),name);
  const lookup=(prev,next)=>{
   const legacy=pairs.get(prev+':'+next),p=15+Math.floor((+prev-1)/25)*17+Math.floor((+next-1)/25);
   const b=blocks.get(p);
   if(!b)return legacy;
   const code=b[(+prev-1)%25].split(' ')[(+next-1)%25];
-  if(code==='~')return legacy;
+  const ann=annotations.get(prev+':'+next);
+  if(ann){if(ann[2]!==code||(legacy&&(legacy.conflict||legacy.code!==code)))return {conflict:true};return {annotation:true,code,pdf:p,paper:p-3,kind:ann[3]};}
+  if(code==='~'){
+   const style=styles.get(prev+':'+next);
+   if(!style)return legacy;
+   if(legacy&&(legacy.conflict||legacy.code!==style[2]))return {conflict:true};
+   return {pdf:p,paper:p-3,code:style[2],historicalStyle:style[3]};
+  }
+
   if(legacy&&(legacy.conflict||legacy.code!==code))return {conflict:true};
   return code==='.'?{empty:true}:{pdf:p,paper:p-3,code};
  };
@@ -91,8 +99,19 @@ function draw(d){
  const row=lookup(from.value,to.value);
  if(row?.conflict){result.append(mk('p','この組み合わせには表記の不一致があり、確認が必要です。'));return;}
  if(!row){result.append(mk('p','この組み合わせは原表との照合が済んでいません。'));return;}
+ if(row.annotation){result.append(mk('p','原表の印刷記号：'+row.code+'（原表注記あり・意味未確認）'),mk('p',(row.kind==='handwritten-circle'?'手書き丸囲み':row.kind==='faint-handwritten-circle'?'薄い手書き丸囲み':'原表注記')+'の意味が確認できていないため、この組み合わせの説明・適否判定は保留しています。'),mk('small','出典：Tank Cleaning Guide 第8版（2011）、表1、冊子'+row.paper+'頁。'));return;}
  if(row.empty){result.append(mk('p','第8版の原表では、この欄は空欄です。'));return;}
  const head=mk('div');head.className='eighth-hit';head.append(mk('strong',englishFirst(products.get(from.value))+' → '+englishFirst(products.get(to.value))),mk('span','原表の記号：'+row.code));result.append(head);
+ if(row.historicalStyle){
+  const h={bi:['太字・斜体','当時の3リストに掲載なし'],bu:['太字・下線','当時FOSFAの直前荷禁止'],plain:['標準書体','当時FOSFA・NIOP・ECのリストに掲載'],i:['斜体','当時FOSFA・NIOPのリストに掲載'],iu:['斜体・下線','当時FOSFAのリストに掲載'],u:['下線','当時NIOPのリストに掲載']}[row.historicalStyle];
+  if(!h){result.replaceChildren(mk('p','原表書体の確認が必要です。'));return;}
+  const em=mk('p'),glyph=mk('span',row.code);
+  glyph.style.fontWeight=['bi','bu'].includes(row.historicalStyle)?'bold':'normal';
+  glyph.style.fontStyle=['bi','i','iu'].includes(row.historicalStyle)?'italic':'normal';
+  glyph.style.textDecoration=['bu','iu','u'].includes(row.historicalStyle)?'underline':'none';
+  em.append('原表書体：',glyph,'（'+h[0]+'）');result.append(em,mk('p','旧版当時の前荷リスト記載：'+h[1]),mk('small','出典：第8版（2011）冊子6頁。FOSFA 2008年、NIOP 2007年、EC 2004/4。現在の前荷適否を判定するものではありません。'));
+ }
+
  const columns=[],missing=[],shared=notePairs.get(row.code),globalNote=notePairs.get('GENERAL'),caution=notePairs.get('CAUTION');
  const renderType=['塗装タンク','ステンレスタンク'];
  if(row.code!=='OO')for(const type of renderType){
