@@ -1,4 +1,4 @@
-import {TransferStore,validCase} from './insurance-transfer-v1.mjs';
+import {TransferStore,validCase} from './insurance-transfer-v1.mjs?v=85-handoff1';
 import {readInsuranceDocument,locateQuote,locator as pageLocator} from './insurance-ocr-v2.mjs';
 const panel=document.getElementById('ai');
 if(panel){
@@ -12,7 +12,7 @@ panel.innerHTML='<h1>AI作成レポート</h1><h2>保険サーベイ報告書の
 // Private, explicit user-initiated local transfer. No persistent storage or network.
 const transferPanel=document.createElement('section');
 transferPanel.id='ins-transfer-panel';
-transferPanel.innerHTML='<h3>4. PC用受渡しZIP保存（保険AI用）</h3><p>原本ファイルと読み取り候補を、確認待ちのまま保存します。PCのローカル側で再確認し、別途AI処理を行うためのZIPです。公開サイトはAI未接続で、自動送信・自動報告書完成は行いません。Word・Excel・CSV・TXTは原本だけを含め、本文読み取りはローカル側で行います。案件番号を先に入力してください。</p><div class="grid"><label>追加資料の区分<select id="ins-transfer-kind"><option value="other">その他</option><option value="request">依頼書</option><option value="inspection">検査資料</option><option value="estimate">見積書</option><option value="invoice">請求書</option><option value="packing">梱包明細</option><option value="scan">スキャン</option><option value="statement">聴取・申告資料</option></select></label><label>資料の役割<select id="ins-transfer-role"><option value="original">原本</option><option value="reference">参考資料</option></select></label><label>改訂元（任意）<select id="ins-transfer-revision"><option value="">新規資料</option></select></label></div><label>原本ファイル（PDF・DOCX・XLSX・CSV・TXT・画像）<input id="ins-transfer-files" type="file" multiple accept=".pdf,.docx,.xlsx,.csv,.txt,.png,.jpg,.jpeg,.webp"></label><button id="ins-transfer-add" type="button">この案件に追加</button><p>最大32点・1点20 MiB・合計90 MiB。旧DOC/XLSは、対応する原本からDOCX/XLSXに別途変換してください。CSV/TXTはUTF-8形式（BOM可）に対応します。現場写真は上の写真添付から登録してください。</p><div id="ins-transfer-list"></div><p id="ins-transfer-status" role="status" aria-live="polite"></p><button id="ins-transfer-new" type="button" hidden>新しい案件として開始（既存入力消去）</button><label><input id="ins-transfer-confirm" type="checkbox"> この案件の資料・候補をローカル作業用ZIPに保存することを確認しました。</label><button id="ins-transfer-download" type="button" disabled>PC用受渡しZIPを保存</button><p>このZIPに含まれる候補および写真説明はローカル側で再確認が必要です。ZIPは保存先端末の管理対象です。</p>';
+transferPanel.innerHTML='<h3>4. PC用受渡しZIP保存（保険AI用）</h3><p>原本ファイルと読み取り候補を、確認待ちのまま保存します。PCのローカル側で再確認し、別途AI処理を行うためのZIPです。公開サイトはAI未接続で、自動送信・自動報告書完成は行いません。Word・Excel・CSV・TXTは原本だけを含め、本文読み取りはローカル側で行います。案件番号を先に入力してください。</p><div class="grid"><label>追加資料の区分<select id="ins-transfer-kind"><option value="other">その他</option><option value="request">依頼書</option><option value="inspection">検査資料</option><option value="estimate">見積書</option><option value="invoice">請求書</option><option value="packing">梱包明細</option><option value="scan">スキャン</option><option value="statement">聴取・申告資料</option></select></label><label>資料の役割<select id="ins-transfer-role"><option value="original">原本</option><option value="reference">参考資料</option></select></label><label>改訂元（任意）<select id="ins-transfer-revision"><option value="">新規資料</option></select></label></div><label>原本ファイル（PDF・DOCX・XLSX・CSV・TXT・画像）<input id="ins-transfer-files" type="file" multiple accept=".pdf,.docx,.xlsx,.csv,.txt,.png,.jpg,.jpeg,.webp"></label><button id="ins-transfer-add" type="button">この案件に追加</button><p>最大32点・1点20 MiB・合計90 MiB。旧DOC/XLSは、対応する原本からDOCX/XLSXに別途変換してください。CSV/TXTはUTF-8形式（BOM可）に対応します。現場写真は上の写真添付から登録してください。</p><div id="ins-transfer-list"></div><p id="ins-transfer-status" role="status" aria-live="polite"></p><button id="ins-transfer-new" type="button" hidden>新しい案件として開始（既存入力消去）</button><label><input id="ins-transfer-confirm" type="checkbox"> この案件の資料・候補をローカル作業用ZIPに保存することを確認しました。</label><label>受渡し形式<select id="ins-handoff-mode"><option value="v3">PC v3用（20 MiB・24時間・再承認）</option><option value="legacy">旧版互換（90 MiB・期限なし）</option></select></label><button id="ins-transfer-download" type="button" disabled>PC用受渡しZIPを保存</button><ol><li>確認欄を選択してZIPを保存します。</li><li>別途起動したPCローカル受取画面で保存したZIPを選択します（未導入・起動保留時は操作できません）。</li><li>原本と説明を照合して個別承認します。期限内でも自動承認・自動送信はしません。</li></ol><p>このZIPに含まれる候補および写真説明はローカル側で再確認が必要です。ZIPは保存先端末の管理対象です。</p>';
 panel.append(transferPanel);
 function caseKey(){return id('caseId').value.trim();}
 function transferStatus(s){id('transfer-status').textContent=s;}
@@ -21,7 +21,7 @@ function showTransfer(){
  const list=id('transfer-list');list.replaceChildren();
  const rev=id('transfer-revision'),keep=rev.value;rev.replaceChildren(new Option('新規資料',''));
  for(const d of transfer.manifestDocs){
-  const line=document.createElement('p');line.textContent=d.kind+'：'+d.name+'（'+d.bytes.toLocaleString('ja-JP')+' bytes）'+(d.revision_of?'／改訂版候補（旧版も保持）':'');list.append(line);
+  const line=document.createElement('p');line.title='SHA256: '+d.sha256;line.textContent=d.kind+'：'+d.name+'（'+d.bytes.toLocaleString('ja-JP')+' bytes）'+(d.revision_of?'／改訂版候補（旧版も保持）':'');list.append(line);
   if(d.kind!=='photo')rev.append(new Option(d.name+' ['+d.sha256.slice(0,8)+']',d.sha256));
  }
  if([...rev.options].some(o=>o.value===keep))rev.value=keep;
@@ -47,7 +47,7 @@ async function addTransfer(files,kind,role='original',revision=null){
  showTransfer();transferStatus((transfer.size-before)+'点追加しました。同じSHA256の資料は重複しません。');return ids;
 }
 id('transfer-files').addEventListener('change',invalidateTransfer);
-for(const k of ['transfer-kind','transfer-role','transfer-revision'])id(k).addEventListener('change',invalidateTransfer);
+for(const k of ['transfer-kind','transfer-role','transfer-revision','handoff-mode'])id(k).addEventListener('change',invalidateTransfer);
 id('transfer-add').onclick=async()=>{try{await addTransfer(Array.from(id('transfer-files').files),id('transfer-kind').value,id('transfer-role').value,id('transfer-revision').value||null);id('transfer-files').value='';}catch(e){transferStatus(e.message);}};
 id('caseId').addEventListener('input',()=>{invalidateTransfer();if(readCase!==null&&readCase!==caseKey()){discardRead();id('document').value='';id('status').textContent='案件変更のため前の読取候補を消去しました。';}if(transfer.caseId&&transfer.caseId!==caseKey()){++photoGen;photos=[];id('photos').value='';id('photo-list').replaceChildren();try{checkTransferCase();}catch(e){transferStatus(e.message);}}});
 id('transfer-new').onclick=()=>{const now=caseKey();if(!validCase(now)){transferStatus('新しい案件番号を入力してください。');return;}if(!window.confirm('現在の資料・入力・写真を消去して、この案件を新規開始しますか。'))return;id('form').reset();id('caseId').value=now;transfer.bind(now);transferStatus('新しい案件を開始しました。原本を添付してください。');showTransfer();};
@@ -84,16 +84,16 @@ function transferCandidates(){
 id('transfer-confirm').onchange=()=>{id('transfer-download').disabled=!id('transfer-confirm').checked||busy||transfer.pending||exporting||transferBlocked;};
 id('transfer-download').onclick=async()=>{
  if(!id('transfer-confirm').checked||busy||transfer.pending||exporting||transferBlocked){transferStatus('原本・入力内容の確認後に保存してください。');return;}
- const version=transferVersion,caseId=caseKey();exporting=true;id('transfer-download').disabled=true;
+ const version=transferVersion,caseId=caseKey(),localV3=id('handoff-mode').value==='v3';exporting=true;id('transfer-download').disabled=true;
  try{
   checkTransferCase();
   if(id('transfer-files').files.length)throw Error('追加待ちの資料があります。この案件に追加してから保存してください。');
   const pp=photos.map((p,i)=>({doc_sha256:p.sha||null,caption:id('cap-'+i).value,caption_reviewed:!!id('cap-reviewed-'+i)?.checked}));
   if(pp.some(p=>!p.doc_sha256||!transfer.docs.has(p.doc_sha256)))throw Error('現場写真の原本をこの案件に再添付してください。');
-  const blob=await transfer.build({caseId,candidates:transferCandidates(),photos:pp});
+  const blob=await transfer.build({caseId,candidates:transferCandidates(),photos:pp,localV3});
   if(version!==transferVersion||caseId!==caseKey()||!id('transfer-confirm').checked)throw Error('入力が変更されたため保存しませんでした。');
-  const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='SKSS_'+caseId+'_insurance-transfer.zip';a.click();setTimeout(()=>URL.revokeObjectURL(u),1500);
-  transferStatus('原本・確認待ち候補のZIPを端末内に保存しました。ローカル側で再確認してください。');
+  const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='SKSS_'+caseId+(localV3?'_insurance-v3.zip':'_insurance-transfer.zip');a.click();setTimeout(()=>URL.revokeObjectURL(u),1500);
+  transferStatus(localV3?'PC v3用ZIPを端末内に保存しました（24時間以内に選択・個別再承認）。自動送信やAI起動はありません。':'原本・確認待ち候補のZIPを端末内に保存しました。ローカル側で再確認してください。');
  }catch(e){transferStatus(e.message);}finally{exporting=false;id('transfer-download').disabled=!id('transfer-confirm').checked||busy||transfer.pending||transferBlocked;}
 };
 showTransfer();

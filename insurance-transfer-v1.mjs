@@ -62,7 +62,7 @@ export class TransferStore {
    return ids;
   }finally{if(this.epoch===run)this.pending=false;}
  }
- async build({caseId,candidates,photos}){
+ async build({caseId,candidates,photos,localV3=false}){
   if(this.pending||caseId!==this.caseId||!validCase(caseId))throw Error('案件・資料追加状態を確認してください。');
   if(!this.docs.size)throw Error('この案件の原本を添付してください。');
   const run=this.epoch;
@@ -82,6 +82,14 @@ export class TransferStore {
   }
   for(const d of this.docs.values())if(d.kind==='photo'&&!photoSet.has(d.sha256))throw Error('写真の説明欄を再確認してください。');
   const manifest={schema:'skss-insurance-transfer-v1',case_id:caseId,documents:this.manifestDocs,candidates,photos};
+  if(localV3){
+   const created=Math.floor(Date.now()/1000),expires=created+86400;
+   const id=hex(crypto.getRandomValues(new Uint8Array(16)));
+   // Fingerprint binds the handoff metadata and all candidates, not authentication.
+   // The receiving local review independently validates bytes and NEVER imports approvals.
+   const binding={schema:'skss-insurance-local-handoff-v1',id,case_id:caseId,created_unix:created,expires_unix:expires,review_state:'local_review_required'};
+   manifest.handoff={...binding,payload_sha256:await sha256(enc.encode(canonical({binding,manifest})))};
+  }
   const mf=enc.encode(JSON.stringify(manifest,null,2));
   if(mf.length>1024*1024)throw Error('受渡し情報の上限を超えました。');
   const entries=[['manifest.json',mf]];
@@ -91,8 +99,15 @@ export class TransferStore {
    entries.push([d.path,d.data]);
   }
   if(this.epoch!==run||caseId!==this.caseId)throw Error('案件が変更されたため保存しませんでした。');
-  return zip(entries);
+  const blob=zip(entries);
+  if(localV3&&blob.size>20*1024*1024)throw Error('PC v3用ZIPは20 MiB以内です。資料を分ける場合は同一案件の必要原本を再選択し、改訂関係を保持してください。');
+  return blob;
  }
+}
+function canonical(v){
+ if(v===null||typeof v!=='object')return JSON.stringify(v);
+ if(Array.isArray(v))return '['+v.map(canonical).join(',')+']';
+ return '{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+canonical(v[k])).join(',')+'}';
 }
 const crcTable=Uint32Array.from({length:256},(_,i)=>{let v=i;for(let j=0;j<8;j++)v=(v>>>1)^((v&1)?0xedb88320:0);return v>>>0;});
 function crc(a){let n=0xffffffff;for(const b of a)n=(n>>>8)^crcTable[(n^b)&255];return (n^0xffffffff)>>>0;}
