@@ -89,7 +89,7 @@ input.addEventListener('change', async () => {
       return {value:parts.join('\n\n'), count:parts.length, pages:pdf.numPages};
     })(), new Promise((_,reject) => { timer = setTimeout(() => { expired=true; reject(new Error('読み取りに時間がかかりすぎました。PDFを分割するか、文字を貼り付けてください。')); },15000); })]);
     if (run !== generation) return;
-    if (!result.value || !/[\p{L}\p{N}]/u.test(result.value)) throw new Error('読み取れる文字がありません。画像だけのPDFです。「画像PDFから文字を読み取る」を押してください。');
+    if (!result.value || !/[\p{L}\p{N}]/u.test(result.value)) throw new Error('このブラウザーでは文字層を抽出できません。原本に文字層があっても抽出できないPDFがあります。「画像PDFから文字を読み取る」か「1頁目上部だけをOCR」を選んでください。');
     if (result.value.length > maxText) throw new Error('読み取った文字が12,000字を超えました。必要なページだけにするか、文字を貼り付けてください。');
     extracted.value = result.value;
     review.hidden = false;
