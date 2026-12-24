@@ -1,6 +1,12 @@
 'use strict';
 const $=id=>document.getElementById(id);
-const slot='skss.personal.vault.20261217.1';
+const sharedGuest=new URLSearchParams(location.search).get('mode')!=='personal';
+const spacePrefix=sharedGuest?'guest.v1.':'';
+const switchMode=document.createElement('a');
+switchMode.href=sharedGuest?'?mode=personal':'?mode=guest';
+switchMode.textContent=sharedGuest?'個人用ログイン・新規登録（従来の保存データ）':'共通ゲストログインへ';
+$('auth').after(switchMode);
+const slot=spacePrefix+'skss.personal.vault.20261217.1';
 const enc=new TextEncoder(), dec=new TextDecoder('utf-8',{fatal:true});
 const b64=a=>{let s='';for(let i=0;i<a.length;i+=8192)s+=String.fromCharCode(...a.subarray(i,i+8192));return btoa(s);};
 const ub64=(s,n)=>{if(typeof s!=='string'||s.length>8000000)throw Error(); const a=Uint8Array.from(atob(s),c=>c.charCodeAt(0));if(n&&a.length!==n)throw Error();return a;};
@@ -66,7 +72,7 @@ function decodeState(raw){const s=JSON.parse(raw);if(!s||!Array.isArray(s.cases)
 // v2 stores only referencePack in an immutable, separately encrypted IndexedDB object.
 // The authenticated pointer is INSIDE the cases vault, not in plaintext metadata.
 const refMax=4500000, refBackupMax=10000000;
-const refDB='skss-private-reference-v2', refStore='packs';
+const refDB=spacePrefix+'skss-private-reference-v2', refStore='packs';
 const bytesHash=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');
 function refPointerValid(p){return p&&typeof p.id==='string'&&/^[0-9a-f-]{36}$/u.test(p.id)&&typeof p.sha==='string'&&/^[0-9a-f]{64}$/u.test(p.sha)&&Number.isInteger(p.bytes)&&p.bytes>0&&p.bytes<=refMax;}
 const refAAD=(v,p)=>enc.encode('SKSS-REFERENCE-2:'+v.uid+':'+v.s+':'+p.id+':'+p.sha+':'+p.bytes);
@@ -85,7 +91,7 @@ function refTransaction(mode,fn,dbName=refDB,storeName=refStore){return new Prom
 });}
 // Migration recovery is a separate database, never an alternate active vault.
 // Stored raw is the original AES-GCM encrypted v1 envelope, not plaintext.
-const recoveryDB='skss-private-reference-recovery-v1', recoveryStore='legacy-vaults';
+const recoveryDB=spacePrefix+'skss-private-reference-recovery-v1', recoveryStore='legacy-vaults';
 const recoveryTx=(mode,fn)=>refTransaction(mode,fn,recoveryDB,recoveryStore);
 const recoveryIdValid=id=>typeof id==='string'&&/^[0-9a-f]{64}$/u.test(id);
 async function readLegacyRecovery(id,k,v){
@@ -135,12 +141,12 @@ async function openVault(v,k){const plain=decodeState(dec.decode(await crypto.su
  return plain;}
 // Durable authoritative v2 generation journal. HEAD and immutable snapshot are
 // committed in a single IDB transaction. localStorage is only a cached vault envelope.
-const journalDB='skss-private-v2-generation-v1',journalStore='generations';
+const journalDB=spacePrefix+'skss-private-v2-generation-v1',journalStore='generations';
 const journalTx=(mode,fn)=>refTransaction(mode,fn,journalDB,journalStore);
 // Independent authenticated existence witness. This is not a substitute for the
 // encrypted generation journal; it prevents a missing journal being mistaken for
 // a fresh v1 installation while evidence of an earlier committed v2 survives.
-const witnessDB='skss-private-v2-established-v1',witnessStore='receipts',witnessMarkerSlot=slot+'.v2-established';
+const witnessDB=spacePrefix+'skss-private-v2-established-v1',witnessStore='receipts',witnessMarkerSlot=slot+'.v2-established';
 const witnessTx=(mode,fn)=>refTransaction(mode,fn,witnessDB,witnessStore);
 const witnessAAD=(uid,salt)=>enc.encode('SKSS-V2-ESTABLISHED-1:'+uid+':'+salt);
 async function ensureWitness(j,k){
@@ -345,7 +351,14 @@ async function showGate(){
   $('entry-title').textContent=exists?'ログイン':'ログイン（初回登録）';
   $('entry-guide').textContent=exists?'ログインIDとパスワードを入力してください。':'このブラウザー専用のIDとパスワード（12文字以上）を登録します。別のブラウザーや端末とは同期しません。';
   $('confirm-wrap').hidden=exists;$('pw2').required=!exists;$('pw').autocomplete=exists?'current-password':'new-password';$('enter').textContent=exists?'ログイン':'登録して開始';
-  if(!busy)$('enter').disabled=false;
+  if(sharedGuest){
+ $('entry-title').textContent='ゲストログイン';
+ $('entry-guide').textContent='SKDGと共通のゲスト情報でログインできます。入力内容はこのブラウザーに保存され、共通ゲストで閲覧できます。検証用データのみ使用してください。';
+ $('uid').value='guest';$('confirm-wrap').hidden=true;$('pw2').required=false;
+ $('pw').autocomplete='current-password';$('enter').textContent='ログイン';
+ $('restore-wrap').hidden=true;$('restore').disabled=true;
+}
+if(!busy)$('enter').disabled=false;
  }catch(e){if(token!==gateRead)return;$('auth-message').textContent='最新保存台帳を確認できません。データ消去や初期登録は行いません。ブラウザーの保存を確認してください。';if(e?.idbAccessDenied===true&&e.dbName===journalDB)try{offerRestrictedBackup(token);}catch{};}
 }
 function hidePassword(){ $('pw').type='password';$('pw-show').textContent='表示';$('pw-show').setAttribute('aria-label','パスワードを表示');$('pw-show').setAttribute('aria-pressed','false'); }
@@ -354,7 +367,7 @@ const keepSlot=slot+'.remember',keepMs=86400000;
 let returnWork=null, resumeActive=false;
 function rememberDB(mode,action){
  return new Promise((resolve,reject)=>{
-  const q=indexedDB.open('skss-personal-device',1);
+  const q=indexedDB.open(spacePrefix+'skss-personal-device',1);
   q.onupgradeneeded=()=>q.result.createObjectStore('device');
   q.onerror=()=>reject(q.error);q.onblocked=()=>reject(Error());
   q.onsuccess=()=>{const db=q.result;let tx;try{tx=db.transaction('device',mode);const request=action(tx.objectStore('device'));tx.oncomplete=()=>{db.close();resolve(request.result);};tx.onabort=tx.onerror=()=>{db.close();reject(tx.error);};}catch(e){db.close();reject(e);}};
@@ -387,6 +400,10 @@ function enter(){renderCapacityMode();$('work-header').hidden=false;document.bod
 $('auth').addEventListener('submit',async e=>{e.preventDefault();if(busy||!journalKnown)return;busy=true;$('enter').disabled=true;clearRecoveryPrompt();
 try{
  const uid=$('uid').value.trim(),pw=$('pw').value,keep=$('remember').checked,original=localStorage.getItem(slot),head=await journalHead();
+ if(sharedGuest){
+ const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(pw))),b=>b.toString(16).padStart(2,'0')).join('');
+ if(uid!=='guest'||hash!=='c8ef84de8b0d7c80c41db9b408c90694122d4b564d9b8cb80cd2d9963799ffbe')throw Error('ゲストIDまたはパスワードを確認してください。');
+}
  if(!uid)throw Error('ログインIDを入力してください。');
  if(head){
   if(!validJournal(head)||uid!==head.uid)throw Error('IDまたはパスワードが違うか、保存台帳を開けません。');
@@ -402,7 +419,7 @@ try{
  }else{
   const raw=original??pendingBackup;
   if(raw===null){
-   if([...pw].length<12||pw!==$('pw2').value)throw Error('パスワードは12文字以上で、確認欄と一致させてください。');
+   if(!sharedGuest&&([...pw].length<12||pw!==$('pw2').value))throw Error('パスワードは12文字以上で、確認欄と一致させてください。');
    const salt=random(16),k=await kdf(pw,salt),v=await seal({cases:[]},{v:1,uid,s:b64(salt)},k);
    if(await journalHead()||localStorage.getItem(slot)!==null)throw Error('すでに保存されています。ログインしてください。');
    const data=JSON.stringify(v);localStorage.setItem(slot,data);key=k;vault=v;seen=data;state={cases:[]};journalSeen=null;
@@ -1423,7 +1440,7 @@ let chartUrl='';
 const chartAAD=enc.encode('SKSS Tank Cleaning Guide 1974 local encrypted original v1');
 function chartDb(mode,keyName,value){
  return new Promise((resolve,reject)=>{
-  const q=indexedDB.open('skss-private-reference-pdf-v1',1);
+  const q=indexedDB.open(spacePrefix+'skss-private-reference-pdf-v1',1);
   q.onupgradeneeded=()=>q.result.createObjectStore('documents');
   q.onerror=()=>reject(Error('端末の資料保存を開けません。'));
   q.onblocked=()=>reject(Error('別のタブを閉じて、開き直してください。'));
