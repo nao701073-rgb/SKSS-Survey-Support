@@ -434,6 +434,7 @@ try{
    pendingBackup=null;key=k;vault=committedVault;seen=committedRaw;state=plain;
   }
  }
+ if(!sharedGuest&&typeof window.skssNumericAfterAuthenticated==='function'){try{await window.skssNumericAfterAuthenticated(pw,vault.uid,vault.s);}catch{}}
  await clearRemember();let failed=false;if(keep){try{await saveRemember();resumeActive=true;}catch{failed=true;}}enter();if(failed)say('このブラウザーではログイン状態を保持できませんでした。');
 }catch(e){$('auth-message').textContent=e.message||'データを開けません。';$('pw').value='';$('pw2').value='';}
 finally{busy=false;$('enter').disabled=false;}});
