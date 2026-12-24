@@ -29,7 +29,7 @@
     const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');
     if(hash!==item.sha256)throw Error('初回セットのファイル照合に失敗しました。登録せず中止しました。');
    }
-   if(enc.encode(x.references).length>(vault.v===2?refMax:2000000))throw Error('参考資料パックが大きすぎます。');
+   if(enc.encode(x.references).length>(vault.v===2?refMax:2000000))throw Error(vault.v===1?'現在の既存保存は従来容量です。ホームの暗号化バックアップを保存し、同じファイルを照合して容量拡張を明示的に選択した後、この初回セットをもう一度選択してください。既存データは変更していません。':'参考資料パックが大きすぎます（4,500,000バイトまで）。');
    const ref=validateReferencePack(parseJSON(x.references));
    const wordBlob=new Blob([x.recordWord],{type:'application/json'}), labelBlob=new Blob([x.sampleLabel],{type:'application/json'});
    const word=await SkssRecordWord.parse(wordBlob);if(word.format!=='skss-record-template-pack-v2')throw Error('Word原本形式パックが最新版ではありません。');

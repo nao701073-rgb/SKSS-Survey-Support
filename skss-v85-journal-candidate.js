@@ -420,9 +420,20 @@ try{
   const raw=original??pendingBackup;
   if(raw===null){
    if(!sharedGuest&&([...pw].length<12||pw!==$('pw2').value))throw Error('パスワードは12文字以上で、確認欄と一致させてください。');
-   const salt=random(16),k=await kdf(pw,salt),v=await seal({cases:[]},{v:1,uid,s:b64(salt)},k);
+   const salt=random(16),k=await kdf(pw,salt),initial={cases:[]},base={v:sharedGuest?1:2,uid,s:b64(salt)};
    if(await journalHead()||localStorage.getItem(slot)!==null)throw Error('すでに保存されています。ログインしてください。');
-   const data=JSON.stringify(v);localStorage.setItem(slot,data);key=k;vault=v;seen=data;state={cases:[]};journalSeen=null;
+   let disk=initial,visible=initial,nextHead=null;
+   if(!sharedGuest){
+    const referencePack=validateReferencePack({format:'skss-reference-pack/1',cargo:[],references:[]});
+    const referencePointer=await stageRef(referencePack,base,k,null);
+    disk={...initial,referencePointer};visible={...disk,referencePack};
+   }
+   const v=await seal(disk,base,k),data=JSON.stringify(v);
+   if(await journalHead()||localStorage.getItem(slot)!==null)throw Error('すでに保存されています。ログインしてください。');
+   if(v.v===2)nextHead=await commitJournal(data,k,null);
+   if(localStorage.getItem(slot)!==null)throw Error('別のタブに保存されています。ログインして確認してください。');
+   try{localStorage.setItem(slot,data);}catch{if(nextHead)throw Error('最新台帳に登録済みですが表示用保存に失敗しました。ログインして復旧を選択してください。');throw Error('保存領域に登録できませんでした。');}
+   key=k;vault=v;seen=data;state=visible;journalSeen=nextHead;
   }else{
    const v=asVault(raw),k=await kdf(pw,ub64(v.s,16));let plain;
    try{plain=await openVault(v,k);}catch{throw Error('IDまたはパスワードが違うか、保存データを開けません。');}
@@ -844,7 +855,7 @@ function renderCapacityMode(){
  wipePreservation();invalidateMigrationProof();
  const expanded=vault?.v===2;
  capacityStatus.textContent=expanded?'容量拡張済み（参照資料4.5 MB、最新世代の暗号化保全）':'容量拡張は任意です。未同意のまま従来版互換で利用できます。実行前に他のSKSSタブを全て閉じてください。移行前の復旧用暗号化バックアップを端末内に保全します。旧版に自動で戻すことはできません。ブラウザーの全データを消去すると端末内の保全も失われるため、先に暗号化バックアップを別の場所に保存・確認してください。Chrome・iPhone実機は未確認です。';
- capacityButton.hidden=expanded||!state;backupVerifyLabel.hidden=backupVerifyStatus.hidden=tabsClosedLabel.hidden=expanded||!state;recoveryButton.hidden=!expanded;refreshMigrationButton();
+ capacityButton.hidden=expanded||!state;backupVerifyLabel.hidden=backupVerifyStatus.hidden=tabsClosedLabel.hidden=expanded||!state;recoveryButton.hidden=!expanded||!state?.legacyRecovery;refreshMigrationButton();
 }
 capacityButton.onclick=async()=>{
  if(!state||!key||busy||vault.v!==1||!migrationProofEligible())return;
