@@ -1,7 +1,11 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const sharedGuest=new URLSearchParams(location.search).get('mode')!=='personal';
-const spacePrefix=sharedGuest?'guest.v1.':'';
+const demoRoles=Object.freeze({administrator:'管理者（公開デモ）',validator:'検証者（公開デモ）',guest:'ゲスト',oura:'大浦（公開デモ）'});
+const requestedDemo=new URLSearchParams(location.search).get('role');
+const demoId=Object.hasOwn(demoRoles,requestedDemo??'')?requestedDemo:'guest';
+const spacePrefix=sharedGuest?(demoId==='guest'?'guest.v1.':'demo.'+demoId+'.v1.'):'';
+if(sharedGuest){const wrap=document.createElement('label'),sel=document.createElement('select');wrap.textContent='規定の公開デモID';sel.id='demo-role-choice';for(const [id,title] of Object.entries(demoRoles))sel.append(new Option(title,id));sel.value=demoId;sel.addEventListener('change',()=>{location.href='?role='+encodeURIComponent(sel.value);});wrap.append(sel);$('auth').before(wrap);}
 const switchMode=document.createElement('a');
 switchMode.href=sharedGuest?'?mode=personal':'?mode=guest';
 switchMode.textContent=sharedGuest?'個人用ログイン・新規登録（従来の保存データ）':'共通ゲストログインへ';
@@ -352,9 +356,9 @@ async function showGate(){
   $('entry-guide').textContent=exists?'ログインIDとパスワードを入力してください。':'このブラウザー専用のIDとパスワード（12文字以上）を登録します。別のブラウザーや端末とは同期しません。';
   $('confirm-wrap').hidden=exists;$('pw2').required=!exists;$('pw').autocomplete=exists?'current-password':'new-password';$('enter').textContent=exists?'ログイン':'登録して開始';
   if(sharedGuest){
- $('entry-title').textContent='ゲストログイン';
- $('entry-guide').textContent='SKDGと共通のゲスト情報でログインできます。入力内容はこのブラウザーに保存され、共通ゲストで閲覧できます。検証用データのみ使用してください。';
- $('uid').value='guest';$('confirm-wrap').hidden=true;$('pw2').required=false;
+ $('entry-title').textContent=demoRoles[demoId]+' ログイン';
+ $('entry-guide').textContent='SKDGと共通の公開デモ情報から規定IDを選択します。この画面のログインはアクセス制御ではありません。公開資料はログイン前でも取得可能です。検証用データのみ使用し、実案件は個人用保管庫を利用してください。';
+ $('uid').value=demoId;$('confirm-wrap').hidden=true;$('pw2').required=false;
  $('pw').autocomplete='current-password';$('enter').textContent='ログイン';
  $('restore-wrap').hidden=true;$('restore').disabled=true;
 }
@@ -402,7 +406,7 @@ try{
  const uid=$('uid').value.trim(),pw=$('pw').value,keep=$('remember').checked,original=localStorage.getItem(slot),head=await journalHead();
  if(sharedGuest){
  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(pw))),b=>b.toString(16).padStart(2,'0')).join('');
- if(uid!=='guest'||hash!=='c8ef84de8b0d7c80c41db9b408c90694122d4b564d9b8cb80cd2d9963799ffbe')throw Error('ゲストIDまたはパスワードを確認してください。');
+ if(uid!==demoId||hash!=='c8ef84de8b0d7c80c41db9b408c90694122d4b564d9b8cb80cd2d9963799ffbe')throw Error('ゲストIDまたはパスワードを確認してください。');
 }
  if(!uid)throw Error('ログインIDを入力してください。');
  if(head){
@@ -1657,13 +1661,13 @@ function drawStandardsCatalog(words){
  const dock=$('official-standard-index');if(!dock)return;
  dock.replaceChildren();dock.hidden=true;
  if(!state||!key)return;
- if(refStandardFilter==='other'||(refStandardFilter==='all'&&!words.length))return;
+ if(refStandardFilter==='other')return;
  const list=availableStandards().filter(r=>refStandardFilter==='all'?
    words.every(({terms})=>terms.some(w=>norm([r.en,r.code,r.ja,r.aliases].join(' ')).includes(w))):r.id===refStandardFilter);
  if(!list.length)return;
  dock.hidden=false;
  const make=(tag,txt)=>{const el=document.createElement(tag);el.textContent=txt;return el;};
- const ul=make('ul','');dock.append(make('h4','規格の出典'),ul);
+ const ul=make('ul','');dock.append(make('h4','規格の発行元（公開案内・登録不要）'),make('p','掲載先へのリンクです。本文・原表が初期登録済みであることを示すものではありません。'),ul);
  for(const ref of list){
   const li=make('li','');const a=make('a','発行元の案内');a.href=ref.url;a.target='_blank';a.rel='noopener noreferrer';
   li.append(make('strong',standardDisplay(ref)),make('br',''),a);ul.append(li);
