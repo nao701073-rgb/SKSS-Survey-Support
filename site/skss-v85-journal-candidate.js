@@ -42,7 +42,7 @@ let key=null, vault=null, seen=null, state=null, edit='', current='home', busy=f
 const labels={report:'サーベイレポート作成',memo:'現場メモ',record:'記録簿作成',label:'サンプルラベル'};
 const kinds=['未選択','ケミカル','オイル','バルク','マリン','保険'];
 const limits={id:50,number:80,title:120,kind:20,date:20,vessel:200,cargo:200,client:200,status:20,caseMemo:5000,fact:8000,statement:8000,pending:8000};
-const requestLimits={loadPort:100,dischargePlace:160,inspectionPlace:160,plannedDate:80,plannedQuantity:80,samplePlan:2000}; Object.assign(limits,requestLimits);
+const requestLimits={loadPort:100,dischargePlace:160,inspectionPlace:160,plannedDate:80,plannedQuantity:80,samplePlan:2000,shipper:120,consignee:120,invoiceNo:120,productMaker:120}; Object.assign(limits,requestLimits);
 const PREP_SAMPLE_FIELDS=['side','tank','planMethod','planCount','planBottle','planSeal','planKind','planSampler','planLocation','planContainer','actualKind','actualSizeCount','actualSeal','actualSampler','actualLocation','actualContainer'];
 function validatePreparation(p){
  if(!p||typeof p!=='object'||Array.isArray(p)||Object.keys(p).sort().join(',')!=='reference,samples,shore,transferConfirmed,vessel'||typeof p.transferConfirmed!=='boolean')throw Error('記録簿事前入力の形式が正しくありません。');
@@ -512,7 +512,7 @@ function checkStoredPlannedDate(){
  $('planned-date-review').hidden=!field.value.trim()||/[0-9０-９]/u.test(field.value);
 }
 $('case-form').elements.namedItem('plannedDate').addEventListener('input',checkStoredPlannedDate);
-function loadCase(id){edit=id;if(id)activeCase=id;clean();$('request-text').value='';$('request-result').textContent='';const f=$('case-form'),c=state.cases.find(x=>x.id===id);f.reset();$('case-field-notes').hidden=!c;$('case-field-notes').open=false;$('case-submit').textContent=c?'案件を更新':'案件登録';for(const k of Object.keys(limits).filter(x=>x!=='id'))if(c)f.elements.namedItem(k).value=c[k];$('case-list').value=id;checkStoredPlannedDate();}
+function loadCase(id){edit=id;if(id)activeCase=id;clean();$('request-text').value='';$('request-result').textContent='';const f=$('case-form'),c=state.cases.find(x=>x.id===id);f.reset();$('case-field-notes').hidden=!c;$('case-field-notes').open=false;$('case-extra-doc-fields').open=false;$('case-submit').textContent=c?'案件を更新':'案件登録';for(const k of Object.keys(limits).filter(x=>x!=='id'))if(c)f.elements.namedItem(k).value=c[k];$('case-list').value=id;checkStoredPlannedDate();}
 const pageIds=['home','cases','work','refs','insurance','ai','report-hub','memo-hub','backup-panel'];
 function filterCards(){const terms=norm($('function-search').value).split(/\s+/).filter(Boolean);let hits=0;for(const c of $('skCards').children){c.hidden=!terms.every(t=>norm(c.textContent).includes(t));if(!c.hidden)hits++;}$('function-count').textContent=hits+'件';$('no-hits').hidden=hits>0;}
 function closeMenu(){if($('menu-drawer').open)$('menu-drawer').close();$('menu-open').setAttribute('aria-expanded','false');}
@@ -605,7 +605,7 @@ function attachWordControls(preview,c,plan){
     nativeButton.disabled=onlyPreview||!ready;
     download.disabled=onlyPreview;download.classList.toggle('primary',!ready);
     if(ready&&!packOptions.contains(label)){packOptions.append(label);packOptions.hidden=false;}
-    nativeHint.textContent=(ready?(onlyPreview?'選択した様式にはWord出力できるものがありません。':('Word出力：'+total+'部。'+(wordPlan.some(r=>pack.forms[r.formId]?.native?.type==='blank')?'原本で位置確認済みの共通欄だけを転記します。見本採取S-14-05は半角20字以内の船名・貨物と確認済み採取実績（陸上7行・本船9行／部）。依頼者・日付等は原本書式保護のため未転記、S-17-03は船名・品名・積揚地、S-18-05は依頼者・船名・品名、S-19-03は依頼者・船名・品名・積揚地、S-21-01は依頼者・船名・品名・積地・揚地、S-23-02は依頼者・船名・品名・積揚地。文字幅超過、未確認の現場情報、その他未対応欄は空欄です。原本未記入／原本一部未記入のファイル名をご確認ください。原本形式は保持しますが、Microsoft Word実機・印刷の最終照合が未完のため、業務使用前に書式を確認してください。':'確認済みの依頼者・船名・貨物等の共通欄だけを転記し、現場未確認欄・文字幅超過欄は空欄にします。Microsoft Word実機・印刷の最終照合が未完のため、業務使用前に書式を確認してください。'))):'元のWord形式で出力するには、新しい原本形式パックへの更新が必要です。')+exclusion;
+    nativeHint.textContent=(ready?(onlyPreview?'選択した様式にはWord出力できるものがありません。':('Word出力：'+total+'部。'+(wordPlan.some(r=>pack.forms[r.formId]?.native?.type==='blank')?'原本で位置確認済みの共通欄だけを転記します。見本採取S-14-05は半角20字以内の船名・貨物と確認済み採取実績（陸上7行・本船9行／部）。依頼者・日付等は原本書式保護のため未転記、S-17-03は船名・品名・積揚地、S-18-05は依頼者・船名・品名、S-19-03は依頼者・船名・品名・積揚地、S-21-01は依頼者・船名・品名・積地・揚地と、明示入力した出荷主・受荷主・送り状番号・製造所（半角20字以内）、S-23-02は依頼者・船名・品名・積揚地。文字幅超過、未確認の現場情報、その他未対応欄は空欄です。原本未記入／原本一部未記入のファイル名をご確認ください。原本形式は保持しますが、Microsoft Word実機・印刷の最終照合が未完のため、業務使用前に書式を確認してください。':'確認済みの依頼者・船名・貨物等の共通欄だけを転記し、現場未確認欄・文字幅超過欄は空欄にします。Microsoft Word実機・印刷の最終照合が未完のため、業務使用前に書式を確認してください。'))):'元のWord形式で出力するには、新しい原本形式パックへの更新が必要です。')+exclusion;
     msg.textContent='原本パック登録済み。このブラウザーでは再登録不要です。';
    }else{
     publicWordPack=await window.SkssPublicForms?.getRecordPack();
@@ -615,7 +615,7 @@ function attachWordControls(preview,c,plan){
     download.textContent='Word確認版（ZIP）をダウンロード';download.classList.add('primary');
     retry.hidden=!!publicWordPack;if(publicWordPack)showTransferReport();planned.hidden=!(publicWordPack&&wordPlan.some(x=>x.formId==='S-14-05')&&c.recordPreparation?.samples?.length);
     msg.textContent=onlyPreview?'S-12-05のみ選択されています。Word出力は未対応です。ブラウザー下書きを印刷できます。':publicWordPack?'Word確認版 '+total+'部をZIPで保存できます。元の原本形式とは書式差があります。':'公開用Word確認版を取得できませんでした。再取得してください。';
-    nativeHint.textContent='公開Word確認版13様式：案件の依頼者・船名・品名は確認済みの原本欄へ自動転記（S06/07/09は顧客名・予定貨物）。積揚地はS05/S07/S09/S10/S13/S15/S17/S19/S21/S23（S05受荷主名は推定せず港名のみ）、明示登録した施検実績日はS05/S13/S15/S18/S19/S21/S23の対応欄へ。依頼書の予定日とは別です。欄別の転記結果・保留理由を確認できます。許容幅を超える長い英字名は確認済み7様式のみ入力文字を8ptに調整し、合格幅を超える値は切り詰めず空欄にします。見本の予定は別の「予定下書きWord」、確認済み実績は通常のWord確認版へ。未対応・幅超過・実測値は空欄です。正式原本とは書式差があります（S05 A3、S06/07/09罫線等）。'+exclusion;
+    nativeHint.textContent='公開Word確認版13様式：案件の依頼者・船名・品名は確認済みの原本欄へ自動転記（S06/07/09は顧客名・予定貨物）。積揚地はS05/S07/S09/S10/S13/S15/S17/S19/S21/S23（S05受荷主名は推定せず港名のみ）、S21の出荷主・受荷主・送り状番号・製造所は、追加情報欄の明示入力（幅内）のみ転記。明示登録した施検実績日はS05/S13/S15/S18/S19/S21/S23の対応欄へ。依頼書の予定日とは別です。欄別の転記結果・保留理由を確認できます。許容幅を超える長い英字名は確認済み7様式のみ入力文字を8ptに調整し、合格幅を超える値は切り詰めず空欄にします。見本の予定は別の「予定下書きWord」、確認済み実績は通常のWord確認版へ。未対応・幅超過・実測値は空欄です。正式原本とは書式差があります（S05 A3、S06/07/09罫線等）。'+exclusion;
    }
   }catch{if(selected())msg.textContent='このブラウザーでは原本パックの保存領域を開けません。';}
  };
@@ -651,7 +651,8 @@ function attachWordControls(preview,c,plan){
    if(!selected())return;
    const url=URL.createObjectURL(zip),a=document.createElement('a');
    a.href=url;a.download='SKSS_記録簿_原本形式_'+total+'部.zip';a.click();setTimeout(()=>URL.revokeObjectURL(url),20000);
-   msg.textContent='元のWord形式で'+total+'部出力しました。ZIPを展開し、Wordで書式を確認してから印刷またはPDF保存してください。S-14-05は依頼者・その他未対応欄、未確認実績、幅超過を空欄保持します。'+exclusion+(wordPlan.some(r=>r.formId==='S-14-05')?sealNotice(false):'');
+   const has14=wordPlan.some(r=>r.formId==='S-14-05'),has21=wordPlan.some(r=>r.formId==='S-21-01');const extraNames={shipper:'出荷主',consignee:'受荷主',invoiceNo:'送り状番号',productMaker:'製造所'},ok=[],held=[];if(has21)for(const[k,label]of Object.entries(extraNames)){const v=String(c[k]??'').trim();if(!v)continue;(/^[A-Za-z0-9 .,'/-]{1,20}$/.test(v)?ok:held).push(label);}
+   msg.textContent='元のWord形式で'+total+'部出力しました。ZIPを展開し、Wordで書式を確認してから印刷またはPDF保存してください。'+(has14?' S-14-05は依頼者・その他未対応欄、未確認実績、幅超過を空欄保持します。'+sealNotice(false):'')+(has21&&ok.length?' S-21-01追加転記：'+ok.join('・')+'。':'')+(has21&&held.length?' S-21-01未転記（欄幅・文字種超過、入力値は保存済み）：'+held.join('・')+'。':'')+exclusion;
   }catch(e){if(selected())msg.textContent=e.message||'原本形式で出力できませんでした。';}
   finally{if(selected())nativeButton.disabled=false;}
  };
