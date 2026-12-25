@@ -928,6 +928,7 @@ $('read-request').onclick=()=>{
  if(!state)return;
  const rules={number:/^(受注番号|案件番号|request no\.?|application no\.?)$/i,client:/^(依頼者|applicant)$/i,vessel:/^(本船|船名|船舶名|re|vessel(?: name)?)$/i,cargo:/^(貨物|貨物名|品名|商品名|cargo(?: name)?)$/i,loadPort:/^(積地|積み地|積港|loading at\/on|loading port|port of loading)$/i,dischargePlace:/^(揚地|揚港|検査場所|揚地・施検場所|discharging at\/on|discharging port|port of discharge)$/i,plannedDate:/^(揚荷予定|施検予定|予定日|planned date)$/i,plannedQuantity:/^(依頼数量・単位|依頼数量|予定数量|数量|cargo quantity|quantity)$/i};
  const pending=Object.create(null), duplicates=new Set(), check=new Set();
+ const manual=[];const manualCandidate=(label,value,reason)=>{if(manual.some(x=>x.label===label&&x.value===value))return;if(manual.length<12)manual.push({label,value:value.length<=160?value:"（長い原文は確認欄を参照）",reason});};
  const normalizeKey=k=>k.trim().replace(/\s*\/\s*/g,'/').replace(/(?<=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]) +(?=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])/gu,'');
  const margin=v=>v.replace(/\s{4,}[iI1l!|¦│]$/u,'').trim();
  const noise=v=>margin(v).replace(/^[!|¦│]+\s+/u,'').replace(/\s+[!|¦│]+$/u,'').trim();
@@ -988,6 +989,12 @@ $('read-request').onclick=()=>{
   const pair=line.match(/^([^:]{1,55}):\s*(.+)$/);
   if(pair){
    const key=normalizeKey(pair[1]),value=margin(pair[2]);
+   // Literal labels: from/to ports are distinct; PLACE and bare DATE have no unambiguous automatic destination.
+   if(/^PORT\s+FROM$/i.test(key)){add('loadPort',value);continue;}
+   if(/^PORT\s+TO$/i.test(key)){add('dischargePlace',value);manualCandidate('PORT TO',value,'揚地候補。施検場所とは区別');continue;}
+   if(/^PLACE$/i.test(key)){manualCandidate('PLACE',value,'施検場所候補。原本確認後必要に応じ案件メモに手入力。自動転記しません');continue;}
+   if(/^(?:DATE|ISSUE DATE|INSPECTION DATE|SURVEY DATE)$/i.test(key)){manualCandidate(key.toUpperCase(),value,'予定日・発行日・実測日等を原本で確認。自動転記しません');continue;}
+
    if(/^Cargo\s*[/7]\s*(?:Quantity|Quanjty|Quantty|Quantlty)$/i.test(key)){combined(value);continue;}
    if(key==='受注番号'||key==='愛注番号'){
     const ticket=value.match(/^(\d{4}[A-Z]{2,4}\d{4})(?:\s{2,}[^\p{L}\p{N}]*[iI1l|!/]?[\s|!/]*)?$/u);
@@ -1007,13 +1014,16 @@ $('read-request').onclick=()=>{
   if(unload)discharge(unload[1]);
  }
  const f=$('case-form');let n=0;
+ for(const [k,label] of Object.entries({loadPort:'積地の候補が複数',dischargePlace:'揚地・施検場所の候補が複数',plannedDate:'予定日の候補が複数'}))if(duplicates.has(k))check.add(label);
  for(const [k,v] of Object.entries(pending)){
   const ctl=f.elements.namedItem(k);if(!ctl||ctl.value||duplicates.has(k)||v.length>limits[k])continue;
   if(k==='number'&&!/^[A-Za-z0-9][A-Za-z0-9_.\/-]{2,79}$/.test(v))continue;
   ctl.value=v;n++;
  }
  const note=check.size?' 要確認：'+[...check].join('、')+'。原本と照合し、候補欄で修正するか手入力してください。':'';
- $('request-result').textContent=(n?'候補 '+n+'件を空欄に入れました。原本と照合してから案件を保存してください。':'入力できる空欄がありません。重複・読み取り不明の項目は手入力してください。')+note;if(n)dirty=true;checkStoredPlannedDate();
+ $('request-result').textContent=(n?'候補 '+n+'件を空欄に入れました。原本と照合してから案件を保存してください。':'入力できる空欄がありません。重複・読み取り不明の項目は手入力してください。')+note;
+ if(manual.length){const wrap=document.createElement('section'),heading=document.createElement('strong'),list=document.createElement('ul');heading.textContent='別途確認する原文候補';wrap.append(heading,list);for(const x of manual){const li=document.createElement('li');li.textContent=x.label+'：'+x.value+'（'+x.reason+'）';list.append(li);} $('request-result').append(wrap);}
+ if(n)dirty=true;checkStoredPlannedDate();
 };
 void startupGate.then(()=>{if(journalKnown)return resumeRemember();});
 
