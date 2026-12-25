@@ -4,17 +4,18 @@ const header=document.createElement('button');header.id='request-scan-header';he
 const preset=document.createElement('button');preset.id='request-scan-preset';preset.type='button';preset.textContent='上部主要欄（受注番号＋記入欄・英数字優先）';preset.title='英語OCR。最初の頁の上端10〜18%、29〜43%の目安。日本語欄は選択範囲・日本語OCRで別に確認してください。';header.after(preset);
 const cancel=document.createElement('button');cancel.type='button';cancel.id='request-scan-cancel';cancel.textContent='OCRを取消';cancel.disabled=true;preset.after(cancel);
 const range=document.createElement('div'),start=document.createElement('input'),end=document.createElement('input'),left=document.createElement('input'),right=document.createElement('input'),rangeButton=document.createElement('button');
-function rangeLabel(label,control,n){const l=document.createElement('label');l.textContent=label;control.type='number';control.min='0';control.max='100';control.step='1';control.value=String(n);l.append(control);range.append(l);}
+function rangeLabel(label,control,n){const l=document.createElement('label');l.textContent=label;control.type='number';control.min='0';control.max='100';control.step='1';control.defaultValue=String(n);control.value=String(n);l.append(control);range.append(l);}
 start.id='request-scan-start';end.id='request-scan-end';rangeLabel('1頁目 上端から開始（%）',start,27);rangeLabel('1頁目 上端から終了（%）',end,43);left.id='request-scan-left';right.id='request-scan-right';rangeLabel('1頁目 左端から開始（%）',left,0);rangeLabel('1頁目 左端から終了（%）',right,100);
-rangeButton.id='request-scan-range';rangeButton.type='button';rangeButton.textContent='1頁目の選択範囲だけをOCR';range.append(rangeButton,document.createTextNode(' 選択範囲以外・続頁は未読です。原本で位置を確認してください。'));cancel.after(range);
+rangeButton.id='request-scan-range';rangeButton.type='button';rangeButton.textContent='1頁目の選択範囲だけをOCR';range.append(rangeButton,document.createTextNode(' 選択範囲以外・続頁は未読です。原本で位置を確認してください。'));preset.after(range);by('request-advanced').after(cancel);cancel.hidden=true;
 
-let version=0,currentFile=null,abortRun=null,reviewRequired=false,cellPlans=[];
+let version=0,currentFile=null,abortRun=null,reviewRequired=false,cellPlans=[],activeJob=null,autoQueued=null;
 const cellButton=document.createElement('button');cellButton.id='request-scan-cells';cellButton.type='button';cellButton.textContent='認識した追加欄を高精細OCR';cellButton.hidden=true;cellButton.disabled=true;range.append(cellButton);
-const reviewPanel=by('request-pdf-review'),cards=document.createElement('div'),ackLabel=document.createElement('label'),ack=document.createElement('input');cards.id='request-scan-cards';cards.hidden=true;ack.type='checkbox';ack.id='request-scan-reviewed';ackLabel.append(ack,document.createTextNode(' 原本と候補文字を照合し、誤読・未確認値を訂正しました。'));ackLabel.hidden=true;reviewPanel.append(cards,ackLabel);
+const reviewPanel=by('request-pdf-review'),cards=document.createElement('div'),ackLabel=document.createElement('label'),ack=document.createElement('input');cards.id='request-scan-cards';cards.hidden=true;ack.type='checkbox';ack.id='request-scan-reviewed';ackLabel.append(ack,document.createTextNode(' 原本と候補文字を照合し、誤読・未確認値を訂正しました。'));ackLabel.hidden=true;reviewPanel.insertBefore(cards,by('request-pdf-fill'));reviewPanel.insertBefore(ackLabel,by('request-pdf-fill'));
 function clearCards(){cards.replaceChildren();cards.hidden=true;ack.checked=false;ackLabel.hidden=true;reviewRequired=false;delete review.dataset.reviewOcr;clearCellPlans();}
-function guardReview(){reviewRequired=true;ack.checked=false;ackLabel.hidden=false;review.dataset.reviewOcr='1';}
-review.addEventListener('input',()=>{if(reviewRequired)ack.checked=false;});
-for(const id of ['request-pdf-append','request-pdf-fill'])by(id)?.addEventListener('click',e=>{if(reviewRequired&&!ack.checked){e.stopImmediatePropagation();e.preventDefault();status.textContent='OCR候補を原本と照合し、誤読・未確認値を訂正した後に確認欄をチェックしてください。';}},true);
+function guardReview(ocr=true){reviewRequired=true;ack.checked=false;ackLabel.hidden=false;if(ocr)review.dataset.reviewOcr='1';else delete review.dataset.reviewOcr;}
+function previewReview(){if(typeof readRequestCandidates==='function')readRequestCandidates(review.value,review.dataset.reviewOcr==='1',true);}
+review.addEventListener('input',()=>{if(reviewRequired)ack.checked=false;previewReview();});
+for(const id of ['request-pdf-append','request-pdf-fill'])by(id)?.addEventListener('click',e=>{if(activeJob||reviewRequired&&!ack.checked){e.stopImmediatePropagation();e.preventDefault();status.textContent='OCR候補を原本と照合し、誤読・未確認値を訂正した後に確認欄をチェックしてください。';}},true);
 function addCards(texts,labels){
  cards.replaceChildren();cards.hidden=false;const heading=document.createElement('p');heading.textContent='上部OCRの個別候補（未確定・元文字と照合してください）';cards.append(heading);
  function card(field,label,value,line,locator,pattern){
@@ -78,7 +79,7 @@ function showCellCards(items){
 }
 async function runCells(){
  const f=currentFile,v=version,plans=cellPlans.slice();if(!f||!plans.length)return;
- button.disabled=header.disabled=preset.disabled=rangeButton.disabled=start.disabled=end.disabled=left.disabled=right.disabled=cellButton.disabled=true;cancel.disabled=false;status.textContent='追加欄の高精細OCR準備中…';
+ button.disabled=header.disabled=preset.disabled=rangeButton.disabled=start.disabled=end.disabled=left.disabled=right.disabled=cellButton.disabled=true;cancel.disabled=false;cancel.hidden=false;status.textContent='追加欄の高精細OCR準備中…';
  let pdf,worker,timer,timedOut=false,cancelled=false;const items=[];
  const live=()=>!timedOut&&v===version&&currentFile===f;
  const deadline=new Promise((_,reject)=>{abortRun=()=>{cancelled=true;timedOut=true;reject(new Error('OCR cancelled'));};timer=setTimeout(()=>{timedOut=true;reject(new Error('OCR timed out'));},45000);});const race=p=>Promise.race([p,deadline]);
@@ -100,22 +101,22 @@ async function runCells(){
   }
   if(!live())return;showCellCards(items);guardReview();status.textContent='追加欄の個別OCR候補です。2条件一致でも原本確認・訂正後に欄ごとに反映してください。';
  }catch(e){if(v===version&&currentFile===f){if(!cancelled&&items.length){showCellCards(items);guardReview();}status.textContent=cancelled?'追加欄OCRを取り消しました。元の候補は保持します。':timedOut?'追加欄OCRが45秒で停止しました。元の候補は保持します。未完了欄は手入力してください。':'追加欄OCRを完了できませんでした。元の候補は保持します。';}}
- finally{clearTimeout(timer);abortRun=null;try{await worker?.terminate();}finally{await pdf?.destroy();button.disabled=header.disabled=preset.disabled=rangeButton.disabled=start.disabled=end.disabled=left.disabled=right.disabled=false;cellButton.disabled=!cellPlans.length;cancel.disabled=true;}}
+ finally{clearTimeout(timer);abortRun=null;try{await worker?.terminate();}finally{await pdf?.destroy();button.disabled=header.disabled=preset.disabled=rangeButton.disabled=start.disabled=end.disabled=left.disabled=right.disabled=false;cellButton.disabled=!cellPlans.length;cancel.disabled=true;cancel.hidden=true;}}
 }
 
-const discard=()=>{version++;currentFile=null;abortRun?.();clearCards();};
+const discard=()=>{version++;currentFile=null;autoQueued=null;abortRun?.();clearCards();};
 input.addEventListener('change',()=>{discard();currentFile=input.files[0]??null;},true);
 by('case-form')?.addEventListener('reset',discard);
 if(by('cases'))new MutationObserver(()=>{if(by('cases').hidden||by('desk')?.hidden)discard();}).observe(by('cases'),{attributes:true,attributeFilter:['hidden']});
 if(by('desk'))new MutationObserver(()=>{if(by('desk').hidden)discard();}).observe(by('desk'),{attributes:true,attributeFilter:['hidden']});
 window.addEventListener('pagehide',discard);
-async function runOCR(scope='full'){
+async function runOCR(scope='full',auto=false){
  clearCellPlans();
  let lo=0,hi=100,xlo=0,xhi=100;if(scope==='header')hi=48;else if(scope==='range'){lo=Number(start.value);hi=Number(end.value);xlo=Number(left.value);xhi=Number(right.value);if(![lo,hi,xlo,xhi].every(Number.isInteger)||lo<0||hi>100||hi-lo<5||hi-lo>50||xlo<0||xhi>100||xhi-xlo<5){status.textContent='選択範囲は整数%で、上下5〜50%、左右5〜100%の幅にしてください。';return;}}
  const isPreset=scope==='preset';const partial=scope!=='full',region=isPreset?'1頁目 上部主要欄':partial?'1頁目 上端 '+lo+'〜'+hi+'%・左端 '+xlo+'〜'+xhi+'%':'全頁';
  const f=currentFile, v=version;
  if(!f||f.size>20*1024*1024){status.textContent='20 MiB以内のPDFを選択してください。';return;}
- button.disabled=header.disabled=preset.disabled=rangeButton.disabled=start.disabled=end.disabled=left.disabled=right.disabled=true;cancel.disabled=false;status.textContent=region+' OCR準備中…';let phase='PDF準備';
+ button.disabled=header.disabled=preset.disabled=rangeButton.disabled=start.disabled=end.disabled=left.disabled=right.disabled=true;cancel.disabled=false;cancel.hidden=false;status.textContent=region+' OCR準備中…';let phase='PDF準備';
  let pdf,worker,timer,timedOut=false,cancelled=false;const text=[],completed=[],remaining=isPreset?['受注番号付近（10〜18%）','記入欄付近（29〜43%）']:[];
  const live=()=>!timedOut&&v===version&&currentFile===f;
  const deadline=new Promise((_,reject)=>{abortRun=()=>{cancelled=true;timedOut=true;reject(new Error('OCR cancelled'));};timer=setTimeout(()=>{timedOut=true;reject(new Error('OCR timed out'));},45000);});
@@ -141,12 +142,17 @@ async function runOCR(scope='full'){
   const candidate=text.filter(Boolean).join('\n\n');
   if(candidate.length>12000){status.textContent='OCR文字が上限12,000字を超えました。PDFを分けてください。';return;}
   if(!candidate){status.textContent='文字を読み取れませんでした。';return;}
-  if(review.value.trim()){if(!window.confirm('現在のOCR候補を保持し、今回の候補を追記しますか？'))return;const combined=review.value+'\n\n'+candidate;if(combined.length>12000){status.textContent='候補合計12,000字を超えるため追記できません。';return;}review.value=combined;}else review.value=candidate;by('request-pdf-review').hidden=false;guardReview();if(isPreset)addCards(text,completed);
+  if(review.value.trim()){if(!auto&&!window.confirm('現在のOCR候補を保持し、今回の候補を追記しますか？'))return;const combined=review.value+'\n\n'+candidate;if(combined.length>12000){status.textContent='候補合計12,000字を超えるため追記できません。';return;}review.value=combined;}else review.value=candidate;by('request-pdf-review').hidden=false;guardReview();previewReview();if(isPreset)addCards(text,completed);
   status.textContent=(isPreset?'OCR候補です。読取済み範囲：'+completed.join('、')+'。他の範囲・続頁は未読です。':partial?region+'のみのOCR候補です。範囲外・続頁は今回未読です。':'OCR候補です。')+' 原本と照合し、空欄への反映を選択してください。';
- }catch(e){if(v===version&&currentFile===f&&isPreset&&!cancelled&&timedOut&&text.length){const candidate=text.join('\n\n');const combined=review.value.trim()?review.value+'\n\n'+candidate:candidate;if(combined.length<=12000&&(!review.value.trim()||window.confirm('現在の候補に完了済み範囲だけを追記しますか？'))){review.value=combined;by('request-pdf-review').hidden=false;guardReview();addCards(text,completed);status.textContent='OCR候補です（45秒で停止）。完了済み：'+completed.join('、')+'。残部・続頁は未読。原本と照合してください。';}else status.textContent='OCR候補の追記を中止しました。';}else if(v===version)status.textContent=cancelled?'OCRを取り消しました。今回の候補は反映しません。':timedOut?region+' '+phase+'が45秒で停止しました。'+(scope==='full'?'1頁目の選択範囲だけをOCRするか、原本を確認して手入力してください。':'範囲を狭めるか原本を確認して手入力してください。'):'OCRを完了できませんでした。原本を確認して手入力してください。';}
- finally{clearTimeout(timer);abortRun=null;try{await worker?.terminate();}finally{await pdf?.destroy();button.disabled=header.disabled=preset.disabled=rangeButton.disabled=start.disabled=end.disabled=left.disabled=right.disabled=false;cellButton.disabled=!cellPlans.length;cancel.disabled=true;}}
+ }catch(e){if(v===version&&currentFile===f&&isPreset&&!cancelled&&timedOut&&text.length){const candidate=text.join('\n\n');const combined=review.value.trim()?review.value+'\n\n'+candidate:candidate;if(combined.length<=12000&&(auto||!review.value.trim()||window.confirm('現在の候補に完了済み範囲だけを追記しますか？'))){review.value=combined;by('request-pdf-review').hidden=false;guardReview();previewReview();addCards(text,completed);status.textContent='OCR候補です（45秒で停止）。完了済み：'+completed.join('、')+'。残部・続頁は未読。原本と照合してください。';}else status.textContent='OCR候補の追記を中止しました。';}else if(v===version)status.textContent=cancelled?'OCRを取り消しました。今回の候補は反映しません。':timedOut?region+' '+phase+'が45秒で停止しました。'+(scope==='full'?'1頁目の選択範囲だけをOCRするか、原本を確認して手入力してください。':'範囲を狭めるか原本を確認して手入力してください。'):'OCRを完了できませんでした。原本を確認して手入力してください。';}
+ finally{clearTimeout(timer);abortRun=null;try{await worker?.terminate();}finally{await pdf?.destroy();button.disabled=header.disabled=preset.disabled=rangeButton.disabled=start.disabled=end.disabled=left.disabled=right.disabled=false;cellButton.disabled=!cellPlans.length;cancel.disabled=true;cancel.hidden=true;}}
 }
-button.addEventListener('click',()=>runOCR('full'));header.addEventListener('click',()=>runOCR('header'));rangeButton.addEventListener('click',()=>runOCR('range'));
-
-preset.addEventListener('click',()=>runOCR('preset'));cancel.addEventListener('click',()=>abortRun?.());
-cellButton.addEventListener('click',runCells);for(const ctl of [start,end,left,right])ctl.addEventListener('input',clearCellPlans);
+async function job(task){if(activeJob)return;const promise=Promise.resolve().then(task);activeJob=promise;by('case-form').dataset.ocrBusy='1';by('case-submit').disabled=true;by('request-pdf-fill').disabled=true;try{await promise;}finally{if(activeJob===promise){activeJob=null;delete by('case-form').dataset.ocrBusy;by('case-submit').disabled=by('case-form').dataset.pdfTextBusy==='1';by('request-pdf-fill').disabled=false;const next=autoQueued;autoQueued=null;if(next)void autoRead(next);}}}
+async function autoRead(detail){if(!detail||detail.file!==currentFile||by('cases').hidden||by('desk').hidden)return;if(activeJob){autoQueued=detail;return;}if(!detail.empty){guardReview(false);previewReview();}if(!detail.empty&&!detail.partial&&detail.count>=4)return;
+ const v=version;let scope=detail.pages<=3?'full':'header';if(detail.region&&detail.pages===1&&!detail.empty){const r=detail.region;start.value=r.lo;end.value=r.hi;left.value=r.left;right.value=r.right;scope='range';}
+ await job(async()=>{await runOCR(scope,true);if(version!==v||detail.file!==currentFile||reviewPanel.hidden||!cellPlans.length)return;await runCells();});
+}
+document.addEventListener('skss-request-text-ready',e=>void autoRead(e.detail));
+button.addEventListener('click',()=>void job(()=>runOCR('full')));header.addEventListener('click',()=>void job(()=>runOCR('header')));rangeButton.addEventListener('click',()=>void job(()=>runOCR('range')));
+preset.addEventListener('click',()=>void job(()=>runOCR('preset')));cancel.addEventListener('click',()=>{autoQueued=null;clearCellPlans();abortRun?.();});
+cellButton.addEventListener('click',()=>void job(runCells));for(const ctl of [start,end,left,right])ctl.addEventListener('input',clearCellPlans);

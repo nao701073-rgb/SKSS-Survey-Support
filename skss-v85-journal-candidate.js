@@ -501,7 +501,7 @@ function checkStoredPlannedDate(){
  $('planned-date-review').hidden=!field.value.trim()||/[0-9０-９]/u.test(field.value);
 }
 $('case-form').elements.namedItem('plannedDate').addEventListener('input',checkStoredPlannedDate);
-function loadCase(id){edit=id;if(id)activeCase=id;clean();$('request-text').value='';$('request-result').textContent='';const f=$('case-form'),c=state.cases.find(x=>x.id===id);f.reset();for(const k of Object.keys(limits).filter(x=>x!=='id'))if(c)f.elements.namedItem(k).value=c[k];$('case-list').value=id;checkStoredPlannedDate();}
+function loadCase(id){edit=id;if(id)activeCase=id;clean();$('request-text').value='';$('request-result').textContent='';const f=$('case-form'),c=state.cases.find(x=>x.id===id);f.reset();$('case-field-notes').hidden=!c;$('case-field-notes').open=false;$('case-submit').textContent=c?'案件を更新':'案件登録';for(const k of Object.keys(limits).filter(x=>x!=='id'))if(c)f.elements.namedItem(k).value=c[k];$('case-list').value=id;checkStoredPlannedDate();}
 const pageIds=['home','cases','work','refs','insurance','ai','report-hub','memo-hub','backup-panel'];
 function filterCards(){const terms=norm($('function-search').value).split(/\s+/).filter(Boolean);let hits=0;for(const c of $('skCards').children){c.hidden=!terms.every(t=>norm(c.textContent).includes(t));if(!c.hidden)hits++;}$('function-count').textContent=hits+'件';$('no-hits').hidden=hits>0;}
 function closeMenu(){if($('menu-drawer').open)$('menu-drawer').close();$('menu-open').setAttribute('aria-expanded','false');}
@@ -938,11 +938,10 @@ if(seenNames.has(norm(number))){skip++;continue;}seenNames.add(norm(number));can
 return {candidates,skip,bad};}
 $('case-import').onchange=async()=>{const f=$('case-import').files[0];$('case-import').value='';intake=[];$('commit-import').hidden=true;$('import-summary').textContent='';if(!f||busy||!state)return;if(f.size>4500000){$('import-summary').textContent='ファイルが大きすぎます。';return;}const active=state;try{const raw=JSON.parse((await f.text()).replace(/^﻿/,''));if(active!==state)return;const v=previewImport(Array.isArray(raw)?raw:raw?.cases);intake=v.candidates;$('import-summary').textContent=`追加候補 ${intake.length}件／重複 ${v.skip}件／形式不一致 ${v.bad}件。元データに業務区分がないため、取り込み後に案件ごとに確認してください。`;$('commit-import').hidden=!intake.length;}catch(e){$('import-summary').textContent=e.message||'案件一覧JSONを読み込めません。';}};
 $('commit-import').onclick=async()=>{if(busy||!state||!intake.length)return;busy=true;try{const names=new Set(state.cases.map(c=>norm(c.number)));const c=intake.filter(x=>!names.has(norm(x.number)));if(state.cases.length+c.length>500)throw Error('取り込み後の案件数が500件を超えるため追加できません。');if(c.length)await save({cases:[...c,...state.cases]});intake=[];$('commit-import').hidden=true;$('import-summary').textContent=c.length+'件を追加しました。他の案件は変更していません。';lists();}catch(e){$('import-summary').textContent=e.message||'追加できませんでした。';}finally{busy=false;}};
-$('read-request').onclick=()=>{
- if(!state)return;
+function readRequestCandidates(rawText=$('request-text').value,fromOcr=$('request-text').dataset.reviewOcr==='1',previewOnly=false){
+ if(!state)return 0;
  const rules={number:/^(受注番号|案件番号|request no\.?|application no\.?)$/i,client:/^(依頼者|applicant)$/i,vessel:/^(本船|船名|船舶名|re|vessel(?: name)?)$/i,cargo:/^(貨物|貨物名|品名|商品名|cargo(?: name)?)$/i,loadPort:/^(積地|積み地|積港|loading at\/on|loading port|port of loading)$/i,dischargePlace:/^(揚地|揚港|揚地・施検場所|discharging at\/on|discharging port|port of discharge)$/i,plannedDate:/^(揚荷予定|施検予定|予定日|planned date)$/i,plannedQuantity:/^(依頼数量・単位|依頼数量|予定数量|数量|cargo quantity|quantity)$/i};
  const pending=Object.create(null), duplicates=new Set(), check=new Set(), placeCandidates=[];
- const fromOcr=$('request-text').dataset.reviewOcr==='1';
  const manual=[];const manualCandidate=(label,value,reason)=>{if(manual.some(x=>x.label===label&&x.value===value))return;if(manual.length<12)manual.push({label,value:value.length<=160?value:"（長い原文は確認欄を参照）",reason});};
  const placeCandidate=(label,value,semantic)=>{if(placeCandidates.length<24&&value.length<=160&&/[\p{L}\p{N}]/u.test(value)&&!/[\r\n\u0000-\u001f]/u.test(value)&&!placeCandidates.some(x=>x.label===label&&x.value===value))placeCandidates.push({label,value,semantic});};
  const normalizeKey=k=>k.trim().replace(/\s*\/\s*/g,'/').replace(/(?<=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]) +(?=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])/gu,'');
@@ -1013,7 +1012,7 @@ $('read-request').onclick=()=>{
   if(cargo&&/\p{L}/u.test(cargo))add('cargo',cargo);
   if(amount)qtyCandidate(amount);
  };
- for(const raw of $('request-text').value.normalize('NFKC').split(/\r?\n/)){
+ for(const raw of rawText.normalize('NFKC').split(/\r?\n/)){
   const line=raw.trim();
   const pair=line.match(/^([^:]{1,55}):\s*(.+)$/);
   if(pair){
@@ -1044,25 +1043,33 @@ $('read-request').onclick=()=>{
   const place=line.match(/^(PLACE|INSPECTION PLACE|SURVEY PLACE|PLACE OF INSPECTION|PLACE OF SURVEY|INSPECTION LOCATION|SURVEY LOCATION|施検場所|検査場所)\s{2,}(.+)$/i);
   if(place)placeCandidate(place[1],place[2],"explicit");
  }
- const f=$('case-form');let n=0;
+ const f=$('case-form');let n=0;const accepted=[];
  for(const [k,label] of Object.entries({loadPort:'積地の候補が複数',dischargePlace:'揚地の候補が複数',plannedDate:'予定日の候補が複数'}))if(duplicates.has(k))check.add(label);
  for(const [k,v] of Object.entries(pending)){
   const ctl=f.elements.namedItem(k);if(!ctl||ctl.value||duplicates.has(k)||v.length>limits[k])continue;
   if(k==='number'&&!/^[A-Za-z0-9][A-Za-z0-9_.\/-]{2,79}$/.test(v))continue;
-  ctl.value=v;n++;
+  accepted.push([k,v]);if(!previewOnly)ctl.value=v;n++;
  }
  const note=check.size?' 要確認：'+[...check].join('、')+'。原本と照合し、候補欄で修正するか手入力してください。':'';
- $('request-result').textContent=(n?'候補 '+n+'件を空欄に入れました。原本と照合してから案件を保存してください。':'入力できる空欄がありません。重複・読み取り不明の項目は手入力してください。')+note;
+ $('request-result').textContent=(previewOnly?(n?'読取候補 '+n+'件。原本と照合してから反映してください。':'空欄に反映できる候補がありません。原本を確認して手入力してください。'):(n?'候補 '+n+'件を空欄に入れました。原本と照合してから案件登録してください。':'入力できる空欄がありません。重複・読み取り不明の項目は手入力してください。'))+note;
+ if(previewOnly&&accepted.length){const labels={number:'案件番号',client:'依頼者',vessel:'船名',cargo:'貨物',loadPort:'積地',dischargePlace:'揚地',plannedDate:'揚荷予定',plannedQuantity:'依頼数量・単位'},dl=document.createElement('dl');for(const[k,v]of accepted){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=labels[k]||k;dd.textContent=v;dl.append(dt,dd);}$('request-result').append(dl);}
  if(manual.length){const wrap=document.createElement('section'),heading=document.createElement('strong'),list=document.createElement('ul');heading.textContent='別途確認する原文候補';wrap.append(heading,list);for(const x of manual){const li=document.createElement('li');li.textContent=x.label+'：'+x.value+'（'+x.reason+'）';list.append(li);} $('request-result').append(wrap);}
+ const rawLines=rawText.split(/\r?\n/),remarks=[];let section=false;
+ const stop=/^\s*(?:Applicant|Vessel|Re|Cargo|PORT FROM|PORT TO|DATE|Signature|Signed|Loading|Discharging|受注番号|案件番号|船名|貨物|依頼者|署名)\s*[:：]/i;
+ const heading=/^\s*(?:Survey(?: remarks| notes| instructions)?|Remarks|Notes|サーベイ(?:注釈|備考|指示)|注釈|備考|採取計画)\s*[:：]\s*/i;
+ const mark=/^\s*(?:[*＊]{1,3}\s*[:：]|[★☆※]\s*|[（(]注[）)]\s*[:：]?)/u;
+ for(let i=0;i<rawLines.length;i++){const l=rawLines[i];if(!l.trim()){section=false;continue;}if(stop.test(l)){section=false;continue;}if(heading.test(l)){section=true;remarks.push(l);continue;}if(mark.test(l)){remarks.push(l);section=false;const continuation=[];for(let j=i+1;j<Math.min(rawLines.length,i+5);j++){const q=rawLines[j];if(!q.trim()||stop.test(q)||heading.test(q))break;if(mark.test(q)){if(continuation.length){remarks.push(...continuation);i=j-1;}break;}continuation.push(q);}continue;}if(section&&remarks.length<20)remarks.push(l);}
+ const notes=remarks.join('\n');if(notes&&notes.length<=2000){const wrap=document.createElement('section'),title=document.createElement('strong'),ctl=document.createElement('textarea'),btn=document.createElement('button'),hint=document.createElement('p');wrap.id='survey-remarks-candidate';title.textContent='依頼書の注釈候補（原文）';ctl.value=notes;ctl.maxLength=2000;ctl.setAttribute('aria-label','依頼書注釈の確認候補');hint.textContent='明示の注釈見出し・脚注と、短い脚注間の原文字を候補表示しています。原本で区切り・続き・手書き・未判読部分を確認し、必要に応じ訂正してください。';btn.type='button';btn.textContent='確認した注釈を採取計画・依頼時の条件へ反映';wrap.append(title,hint,ctl,btn);$('request-result').append(wrap);btn.onclick=()=>{const field=f.elements.namedItem('samplePlan'),v=ctl.value.trim();if(!state||!wrap.isConnected||$('cases').hidden||field.value||!v||v.length>2000)return;if(fromOcr&&!$('request-scan-reviewed')?.checked){say('原本照合の確認欄を選んでから反映してください。');return;}if(!window.confirm('原本で注釈の全文・番号・条件を確認しましたか？'))return;field.value=v;field.dispatchEvent(new Event('input',{bubbles:true}));say('注釈を空欄に反映しました。案件は未登録です。');};}
  const explicit=placeCandidates.filter(x=>x.semantic==='explicit'),selections=explicit.length?explicit:placeCandidates;
  if(selections.length){const wrap=document.createElement('section'),heading=document.createElement('strong');heading.textContent='施検場所の確認候補（揚地とは別）';wrap.id='inspection-place-candidates';wrap.append(heading);
  const distinct=new Set(selections.map(x=>x.value));for(const x of selections.slice(0,12)){const row=document.createElement('p');row.textContent=x.label+'：'+x.value+' ';wrap.append(row);
  if(distinct.size!==1){row.append('（複数候補があります。原本で確認し手入力してください。）');continue;}
- const btn=document.createElement('button');btn.type='button';btn.textContent='施検場所として確認・反映';row.append(btn);btn.addEventListener('click',()=>{if(!state||!wrap.isConnected||$('cases').hidden)return;const input=f.elements.namedItem('inspectionPlace');if(input.value){say('既存の施検場所は保持します。');return;}if(!window.confirm('原本で、この場所が施検場所であることを確認しましたか？：'+x.value))return;input.value=x.value;input.dispatchEvent(new Event('input',{bubbles:true}));say('施検場所を空欄に入れました。案件は未保存です。');});}
+ const btn=document.createElement('button');btn.type='button';btn.textContent='施検場所として確認・反映';row.append(btn);btn.addEventListener('click',()=>{if(!state||!wrap.isConnected||$('cases').hidden)return;const input=f.elements.namedItem('inspectionPlace');if(fromOcr&&!$('request-scan-reviewed')?.checked){say('原本照合の確認欄を選んでから反映してください。');return;}if(input.value){say('既存の施検場所は保持します。');return;}if(!window.confirm('原本で、この場所が施検場所であることを確認しましたか？：'+x.value))return;input.value=x.value;input.dispatchEvent(new Event('input',{bubbles:true}));say('施検場所を空欄に入れました。案件は未保存です。');});}
  $('request-result').append(wrap);}
- if(n)dirty=true;checkStoredPlannedDate();
-};
-$('request-pdf').addEventListener('change',()=>document.getElementById('inspection-place-candidates')?.remove(),true);
+ if(n&&!previewOnly)dirty=true;checkStoredPlannedDate();return n;
+}
+$('read-request').onclick=()=>readRequestCandidates();
+$('request-pdf').addEventListener('change',()=>{$('request-result').replaceChildren();},true);
 $('request-text').addEventListener('input',()=>document.getElementById('inspection-place-candidates')?.remove());
 $('request-pdf-text').addEventListener('input',()=>document.getElementById('inspection-place-candidates')?.remove());
 void startupGate.then(()=>{if(journalKnown)return resumeRemember();});
