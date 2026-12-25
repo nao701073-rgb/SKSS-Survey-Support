@@ -4,7 +4,7 @@
  const $=n=>document.getElementById('sk-manual-'+n),desk=document.getElementById('desk');if(!$('box')||!desk)return;
  const tables={
   '53b':{file:'public-sk53b-low-v1.json',size:54792,sha:'2da34133b11e0bbbd0092a1eca36a5fb9e2917e5a4954413a275df43b1af15d6',format:'skss-public-sk-manual3-53b-low-v1',count:1714,input:'観測温度の密度 g/cm³',output:'15℃密度 g/cm³',title:'53B（付表Ⅱ表1Bの外挿）',maxDensity:6520,maxTemp:5000,pageCount:8,guide:'53B：低密度0.6220～0.6520・観測温度0～50℃（範囲内1,714件）。容量換算係数ではありません。'},
-  '54b':{file:'public-sk54b-low-v1.json',size:12791,sha:'352183d7c541c60dadad67a5d29205d5e0c151d0edb76a640e329e8e4f337c81',format:'skss-public-sk-manual3-54b-low-v1',count:408,input:'15℃基準密度 g/cm³',output:'15℃への容量換算係数（無次元）',title:'54B（付表Ⅱ表2Bの外挿）',maxDensity:6360,maxTemp:1250,pageCount:1,guide:'54B：照合済み表1頁の0.6220～0.6360・観測温度0～12.50℃（408件）のみ。未照合の範囲は表示しません。'}
+  '54b':{file:'public-sk54b-low-v2.json',size:102831,sha:'37a05e61429db9c6b64a35011b004b494c0dfe1411daddba1bcabbebdd2cc71b',format:'skss-public-sk-manual3-54b-low-v2',count:3216,input:'15℃基準密度 g/cm³',output:'15℃への容量換算係数（無次元）',title:'54B（付表Ⅱ表2Bの外挿）',maxDensity:6520,maxTemp:5000,pageCount:8,guide:'54B：照合済み低密度0.6220～0.6520・観測温度0～50℃（表8頁、3,216件）。容量換算係数（無次元）です。'}
  };
  const digest=async b=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',b))].map(x=>x.toString(16).padStart(2,'0')).join('');
  const live=()=>!desk.hidden&&typeof key!=='undefined'&&!!key;
@@ -21,7 +21,7 @@
    const idx=new Map();for(const row of data.rows){if(!Array.isArray(row)||row.length!==4)throw Error('行形式不一致');const [a,b,v,pages]=row;if(!/^0\.\d{4}$/.test(a)||!/^\d{1,2}\.\d{2}$/.test(b)||!(type==='53b'?/^0\.\d{4}$/:/^\d+\.\d{4}$/).test(v))throw Error('値形式不一致');const d=scaled(a,4),t=scaled(b,2),value=scaled(v,4);if(d<6220||d>c.maxDensity||(d-6220)%20||t<0||t>c.maxTemp||t%25||(type==='53b'?(value<6220||value>6520):value<=0)||!Array.isArray(pages)||JSON.stringify(pages)!==JSON.stringify(expectedPages(d,t,c.pageCount)))throw Error('適用範囲・原典所在不一致');const k=mapKey(d,t);if(idx.has(k))throw Error('重複条件');idx.set(k,row);}
    m.set(type,idx);
   }
-  if(id!==epoch||!live())return;maps=m;status('低密度：53B 1,714件／54B 408件照合済み');lookup();
+  if(id!==epoch||!live())return;maps=m;status('低密度：53B 1,714件／54B 3,216件照合済み');lookup();
  }catch(e){if(id===epoch&&live()){$('retry').hidden=false;status('SK原表を読み込めませんでした。 '+e.message);}}
  finally{if(id===epoch)controller=null;}}
  function lookup(){const out=$('result');out.replaceChildren();if(!live()||!maps)return;const type=$('type').value,c=field();if(!c)return;const a=$('first').value.trim(),b=$('temperature').value.trim();if(!a||!b){out.textContent='密度と観測温度を入力してください。';return;}

@@ -13,8 +13,22 @@ if(sharedGuest){
  document.getElementById('public-start-intro')?.remove();
  document.querySelector('#home .skdash-top small')?.remove();
  document.querySelector('footer')?.remove();
- const notice=document.querySelector('#home .skdash-ann');if(notice){const h=notice.querySelector('h2');if(h)h.textContent='案件';const ps=notice.querySelectorAll('p');if(ps.length>1)ps[1].textContent='このブラウザーに保存します。公開操作画面では検証用データのみ入力してください。';const help=document.createElement('details'),sum=document.createElement('summary'),tip=document.createElement('p');sum.textContent='公開資料について';tip.textContent='ログインは画面の操作用です。公開資料はログイン前にも取得できます。';help.append(sum,tip);notice.append(help);}
-}
+ const notice=document.querySelector('#home .skdash-ann'),count=$('count'),cases=$('cases');
+ if(notice&&count&&cases){const warning=document.createElement('p');warning.id='case-storage-warning';warning.className='hint';warning.textContent='案件はこのブラウザー内に保存されます。公開操作画面では検証用データのみ入力し、実際の顧客・案件情報は登録しないでください。';cases.querySelector('h1').after(count,warning);notice.remove();}
+ const backup=$('home').querySelector('details.migration'),backupPanel=$('backup-panel');if(backup&&backupPanel){backupPanel.append(backup);backup.open=true;backup.querySelector('p').textContent='検証用案件・下書きを暗号化ファイルに保存します。公開操作画面での復元は提供していません。端末間では同期しません。';}
+ const refs=$('refs');if(refs){
+  const info=refs.querySelector('section[aria-label="初期資料の案内"]');if(info){const folded=document.createElement('details'),title=document.createElement('summary'),note=document.createElement('p');title.textContent='資料の利用範囲';note.textContent='公開資料はログイン前にも取得できます。正式原本や私用資料は、権限のある方の個人用保管庫で確認してください。';folded.append(title,note);const shortcut=info.querySelector('button');if(shortcut)folded.append(shortcut);info.replaceWith(folded);}
+  const group=document.createElement('section'),h=document.createElement('h2'),label=document.createElement('label'),selector=document.createElement('select'),tip=document.createElement('p');group.id='calculation-search';group.className='migration';h.textContent='計量・換算検索';label.textContent='使用する原表・換算を選択';selector.id='calculation-select';tip.className='hint';tip.textContent='原表ごとに密度の基準と必要な条件が異なります。選択した表の条件を入力してください。';
+  const choices=[['','選択してください'],['53b','SK 53B｜観測密度＋温度 → 15℃密度（低密度）'],['54b','SK 54B｜15℃基準密度＋温度 → 容量換算係数（低密度）'],['t56','Table 56｜15℃密度 kg/m³'],['ethylene-liquid','エチレン液相｜液温'],['ethylene-gas','エチレン気相｜原表蒸気圧＋温度'],['propylene','プロピレン気相｜SG＋ゲージ圧＋温度'],['units','単位換算｜数量・元単位・換算先']];
+  for(const [v,t]of choices){const o=document.createElement('option');o.value=v;o.textContent=t;selector.append(o);}label.append(selector);group.append(h,label,tip);refs.querySelector('h1').after(group);
+  const boxes=['sk-manual-box','public-num-box','propylene-box','unit-factors'].map($).filter(Boolean);for(const box of boxes){box.open=false;group.append(box);}const unitNote=document.createElement('p');unitNote.className='hint';unitNote.textContent='数量を換算します（密度の換算ではありません）。体積は同じ温度での換算のみ。';$('unit-factors')?.querySelector('summary')?.after(unitNote);
+  selector.addEventListener('change',()=>{const v=selector.value;if(!v){for(const b of boxes)b.open=false;return;}const target=['53b','54b'].includes(v)?$('sk-manual-box'):v==='propylene'?$('propylene-box'):v==='units'?$('unit-factors'):$('public-num-box');for(const b of boxes)b.open=b===target;const type=['53b','54b'].includes(v)?$('sk-manual-type'):['t56','ethylene-liquid','ethylene-gas'].includes(v)?$('public-num-type'):null;if(type&&type.value!==v){type.value=v;type.dispatchEvent(new Event('change',{bubbles:true}));}const first=target?.querySelector('input:not([type="checkbox"]):not([hidden])');if(first){first.focus({preventScroll:true});}target?.scrollIntoView({block:'nearest'});});
+  for(const id of ['sk-manual-type','public-num-type'])$(id)?.addEventListener('change',()=>{const v=$(id).value;if(choices.some(x=>x[0]===v))selector.value=v;});
+  for(const box of boxes)box.addEventListener('toggle',()=>{if(!box.open)return;const v=box.id==='sk-manual-box'?$('sk-manual-type')?.value:box.id==='public-num-box'?$('public-num-type')?.value:box.id==='propylene-box'?'propylene':'units';if(v&&choices.some(x=>x[0]===v))selector.value=v;});
+ }
+
+
+}else $('menu-backup')?.remove();
 
 let slot=spacePrefix+'skss.personal.vault.20261217.1';
 const enc=new TextEncoder(), dec=new TextDecoder('utf-8',{fatal:true});
@@ -405,7 +419,7 @@ async function resumeRemember(){
  }catch{if(localStorage.getItem(keepSlot)===token)await clearRemember();}
  finally{busy=false;$('enter').disabled=!journalKnown;}
 }
-function scrub(){clearRecoveryPrompt();wipePreservation();invalidateMigrationProof();journalSeen=null;recordWordPack=null; closeReferenceReader(); clearPrivatePdfs();document.getElementById('insurance-estimate-form')?.reset();pageTrail.length=0;$('go-back').hidden=true;releaseChart();clearReferenceView();returnWork=null;resumeActive=false;$('label-print').replaceChildren();$('label-print').hidden=true;$('resume-work').hidden=true;closeMenu();$('function-search').value='';filterCards();$('work-header').hidden=true;document.body.classList.add('at-entry');hidePassword();key=vault=seen=state=pendingBackup=null;edit=activeCase='';intake=[];$('case-import').value='';$('import-summary').textContent='';$('commit-import').hidden=true;clean();$('case-search').value='';$('desk').hidden=true;$('gate').hidden=false;$('lock').hidden=true;$('auth').reset();$('auth-message').textContent='';$('case-form').reset();$('request-result').textContent='';$('case-list').replaceChildren();$('work-case').replaceChildren();$('work-fields').replaceChildren();$('preview').replaceChildren();$('preview').hidden=true;$('restore').value='';say('');showGate();$('uid').focus();}
+function scrub(){if($('calculation-select'))$('calculation-select').value='';clearRecoveryPrompt();wipePreservation();invalidateMigrationProof();journalSeen=null;recordWordPack=null; closeReferenceReader(); clearPrivatePdfs();document.getElementById('insurance-estimate-form')?.reset();pageTrail.length=0;$('go-back').hidden=true;releaseChart();clearReferenceView();returnWork=null;resumeActive=false;$('label-print').replaceChildren();$('label-print').hidden=true;$('resume-work').hidden=true;closeMenu();$('function-search').value='';filterCards();$('work-header').hidden=true;document.body.classList.add('at-entry');hidePassword();key=vault=seen=state=pendingBackup=null;edit=activeCase='';intake=[];$('case-import').value='';$('import-summary').textContent='';$('commit-import').hidden=true;clean();$('case-search').value='';$('desk').hidden=true;$('gate').hidden=false;$('lock').hidden=true;$('auth').reset();$('auth-message').textContent='';$('case-form').reset();$('request-result').textContent='';$('case-list').replaceChildren();$('work-case').replaceChildren();$('work-fields').replaceChildren();$('preview').replaceChildren();$('preview').hidden=true;$('restore').value='';say('');showGate();$('uid').focus();}
 function enter(){renderCapacityMode();$('work-header').hidden=false;document.body.classList.remove('at-entry');hidePassword();$('auth').reset();$('auth-message').textContent='';$('gate').hidden=true;$('desk').hidden=false;$('lock').hidden=false;page('home',true);void restoreChart(); }
 function selectDemoNamespace(uid){
  if(!sharedGuest||uid===demoId)return;
@@ -488,7 +502,7 @@ function checkStoredPlannedDate(){
 }
 $('case-form').elements.namedItem('plannedDate').addEventListener('input',checkStoredPlannedDate);
 function loadCase(id){edit=id;if(id)activeCase=id;clean();$('request-text').value='';$('request-result').textContent='';const f=$('case-form'),c=state.cases.find(x=>x.id===id);f.reset();for(const k of Object.keys(limits).filter(x=>x!=='id'))if(c)f.elements.namedItem(k).value=c[k];$('case-list').value=id;checkStoredPlannedDate();}
-const pageIds=['home','cases','work','refs','insurance','ai','report-hub','memo-hub'];
+const pageIds=['home','cases','work','refs','insurance','ai','report-hub','memo-hub','backup-panel'];
 function filterCards(){const terms=norm($('function-search').value).split(/\s+/).filter(Boolean);let hits=0;for(const c of $('skCards').children){c.hidden=!terms.every(t=>norm(c.textContent).includes(t));if(!c.hidden)hits++;}$('function-count').textContent=hits+'件';$('no-hits').hidden=hits>0;}
 function closeMenu(){if($('menu-drawer').open)$('menu-drawer').close();$('menu-open').setAttribute('aria-expanded','false');}
 $('menu-open').onclick=()=>{if(!state||$('menu-drawer').open)return;$('menu-drawer').showModal();$('menu-open').setAttribute('aria-expanded','true');};
