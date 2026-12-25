@@ -36,6 +36,19 @@ globalThis.SkssRecordWord=(()=>{
   }
   return slots;
  }
+ 
+ const publicFields={"S-13-03":['client','vessel','cargo'],"S-15-04":['client','vessel','cargo'],"S-19-03":['client','vessel','cargo'],"S-21-01":['client','vessel','cargo'],"S-17-03":['vessel','cargo'],"S-14-05":['vessel','cargo'],"S-10-05":['vessel','cargo']};
+ const publicWidths=[0.29,0.36,0.44,0.57,0.57,0.89,0.84,0.22,0.36,0.36,0.53,0.62,0.29,0.36,0.29,0.3,0.57,0.57,0.57,0.57,0.57,0.57,0.57,0.57,0.57,0.57,0.3,0.3,0.62,0.62,0.62,0.48,0.98,0.77,0.74,0.74,0.8,0.74,0.68,0.8,0.85,0.42,0.57,0.8,0.68,0.97,0.84,0.8,0.68,0.8,0.74,0.65,0.68,0.84,0.77,1.0,0.77,0.77,0.65,0.36,0.62,0.36,0.62,0.53,0.36,0.57,0.59,0.48,0.59,0.52,0.36,0.55,0.63,0.33,0.31,0.61,0.33,0.91,0.63,0.56,0.59,0.59,0.46,0.48,0.4,0.63,0.56,0.83,0.56,0.55,0.5,0.51,0.62,0.51,0.62];
+ const width=s=>[...s].reduce((a,c)=>a+(publicWidths[c.codePointAt(0)-32]??Infinity),0);
+ const ascii=s=>/^[A-Za-z0-9 .,'/-]+$/.test(s);
+ const safeCommon=(form,k,s)=>{if(!s||!(publicFields[form]||[]).includes(k))return false;const b={"S-13-03":21,"S-15-04":21,"S-19-03":30,"S-21-01":25}[form];if(ascii(s))return b?s.length<=32&&width(s)<=b+1e-9:s.length<=(form==='S-14-05'?20:12);return form!=='S-17-03'&&form!=='S-10-05'&&[...s].length<=10&&/^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}A-Za-z0-9 .,'/ー-]+$/u.test(s);};
+ // Request ports are distinct from observed survey location/date, REPORT NO. and quantity.
+ const routeForms=new Set(['S-10-05','S-13-03','S-15-04','S-19-03','S-21-01']);
+ function routeFor(form,v){const from=String(v?.loadPort??'').trim(),to=String(v?.dischargePlace??'').trim(),good=(s,max)=>!!s&&ascii(s)&&s.length<=32&&width(s)<=max+1e-9,slots=[],done=[];let para='';
+ if(form==='S-10-05'||form==='S-21-01'){const cap=form==='S-10-05'?12:20;if(good(from,cap)){slots.push(form==='S-10-05'?[0,1,6,from]:[0,7,1,from]);done.push('loadPort');}if(good(to,cap)){slots.push(form==='S-10-05'?[0,2,5,to]:[0,8,1,to]);done.push('dischargePlace');}}
+ else if(routeForms.has(form)&&good(from,20)&&good(to,20)&&width(from+' / '+to)<=20.88+1e-9){const route=from+' / '+to;if(form==='S-19-03')para=route;else slots.push([0,form==='S-13-03'?5:6,1,route]);done.push('loadPort','dischargePlace');}
+ return {slots,para,done};}
+ function describePublicTransfer(rows,v){return rows.map(({formId})=>{const yes=[],no=[],r=routeFor(formId,v),labels={client:'依頼者',vessel:'船名',cargo:'品名',loadPort:'積地',dischargePlace:'揚地'};for(const [k,label]of Object.entries(labels)){const s=String(v?.[k]??'').trim();if(!s)continue;const isPort=k==='loadPort'||k==='dischargePlace',ok=isPort?r.done.includes(k):safeCommon(formId,k,s);if(ok)yes.push(label);else no.push(label+'（'+(isPort?routeForms.has(formId)?'欄幅・文字種または積揚地両方の入力要確認':'対応欄未確認':!(publicFields[formId]||[]).includes(k)?'対応欄未確認':'欄幅・文字種要確認')+'）');}for(const [k,label]of [['number','受注番号（REPORT NO.と別）'],['inspectionPlace','施検場所（実績欄は未確認）'],['plannedDate','施検日（予定・実績未確認）'],['plannedQuantity','予定数量（実測値と別）']])if(String(v?.[k]??'').trim())no.push(label);return {formId,yes,no};});}
  function injectPrepCells(xml,slots){
   if(!slots.length)return xml;const ns='http://schemas.openxmlformats.org/wordprocessingml/2006/main',doc=new DOMParser().parseFromString(xml,'application/xml');if(doc.getElementsByTagName('parsererror').length)throw Error('記録簿XMLを確認できません。');
   const direct=(e,n)=>[...e.children].filter(x=>x.namespaceURI===ns&&x.localName===n);
@@ -127,7 +140,7 @@ globalThis.SkssRecordWord=(()=>{
   }
   const publicMode=publicVerified.has(pack),planned=mode==='planned-review';if(planned&&(!publicMode||rows.length!==1||rows[0].formId!=='S-14-05'))throw Error('予定下書きは確認済み見本採取様式のみです。');const prep=publicMode&&(planned||values?.recordPreparation?.transferConfirmed===true)?values.recordPreparation:null;
   if(prep){if(!Array.isArray(prep.shore)||!Array.isArray(prep.vessel)||!Array.isArray(prep.samples))throw Error('事前入力形式不一致');const required={'S-10-05':prep.shore.length,'S-13-03':Math.ceil(prep.vessel.length/14),'S-14-05':Math.max(Math.ceil(prep.samples.filter(x=>x?.side==='shore'&&(planned||x.actualConfirmed===true)).length/7),Math.ceil(prep.samples.filter(x=>x?.side==='vessel'&&(planned||x.actualConfirmed===true)).length/9))};for(const {formId,qty}of rows)if(qty<(required[formId]||0))throw Error(formId+' の部数が事前確認済み入力に不足しています。');}
-  const publicFields={"S-13-03":['client','vessel','cargo'],"S-15-04":['client','vessel','cargo'],"S-19-03":['client','vessel','cargo'],"S-21-01":['client','vessel','cargo'],"S-17-03":['vessel','cargo'],"S-14-05":['vessel','cargo']};
+  
   const fields={};
   for(const key of ['client','vessel','cargo']){
    const s=String(values?.[key]??'').replace(/[\u0000-\u001f\u007f]/g,' ').trim();
@@ -140,13 +153,13 @@ globalThis.SkssRecordWord=(()=>{
    if(prep&&Object.hasOwn(prepPins,formId)){const raw=bytes(t.entries['word/document.xml']);const h=[...new Uint8Array(await crypto.subtle.digest('SHA-256',raw))].map(x=>x.toString(16).padStart(2,'0')).join('');if(h!==prepPins[formId])throw Error(formId+' の追加転記原本が照合版と一致しません。');}
    const build=async partIndex=>{const list=Object.entries(t.entries).map(([n,b])=>{
     const x=bytes(b);if(n!=='word/document.xml')return [n,x];
-    let xml=td.decode(x);if(planned){if(!xml.includes('<w:sectPr>')||xml.includes('<w:headerReference')||!xml.includes('xmlns:r='))throw Error('予定表示位置不一致');xml=xml.replace('<w:sectPr>','<w:sectPr><w:headerReference w:type="default" r:id="rIdSKSSPlanHeader"/>');}xml=xml.replace(/__SKSS_(CLIENT|VESSEL|CARGO)__/g,(_,key)=>{const v=fields[key.toLowerCase()];if(!publicMode)return v;if(!(publicFields[formId]||[]).includes(key.toLowerCase()))return '';const ascii=/^[A-Za-z0-9 .,'/-]{1,12}$/.test(v),ja=formId!=='S-17-03'&&[...v].length<=10&&/^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}A-Za-z0-9 .,'/ー-]+$/u.test(v);return ascii||ja?esc(v):'';});
+    let xml=td.decode(x);if(planned){if(!xml.includes('<w:sectPr>')||xml.includes('<w:headerReference')||!xml.includes('xmlns:r='))throw Error('予定表示位置不一致');xml=xml.replace('<w:sectPr>','<w:sectPr><w:headerReference w:type="default" r:id="rIdSKSSPlanHeader"/>');}xml=xml.replace(/__SKSS_(CLIENT|VESSEL|CARGO)__/g,(_,key)=>{const v=fields[key.toLowerCase()];if(!publicMode)return v;return safeCommon(formId,key.toLowerCase(),v)?esc(v):'';});
     if(mode==='single-docx-raw'&&formId==='S-14-05'&&fields.client){
       const blank='　'.repeat(20),needle='<w:t xml:space="preserve">'+blank+'</w:t>',at=xml.indexOf(needle),pad=values?._nativeClientPad;
       if(at<0||xml.indexOf(needle,at+needle.length)>=0||!xml.slice(Math.max(0,at-1500),at).includes('APPLICANT')||!xml.slice(at,at+1500).includes('DATE')||!Number.isInteger(pad)||pad<0||pad>20)throw Error('S-14-05 依頼者の原本欄を確認できません。');
       xml=xml.replace(needle,()=>'<w:t xml:space="preserve">'+fields.client+'　'.repeat(pad)+'</w:t>');
     }
-    if(prep&&Object.hasOwn(prepPins,formId))xml=injectPrepCells(xml,prepSlots(formId,partIndex,prep,planned));
+    if(publicMode){const r=routeFor(formId,values);if(r.slots.length)xml=injectPrepCells(xml,r.slots);if(r.para){const a=xml.indexOf('<w:t>揚地</w:t>'),b=xml.indexOf('</w:p>',a),c=xml.lastIndexOf('</w:r>',b);if(a<0||b<0||c<a||!xml.slice(a,c).includes('<w:tab/>')||xml.indexOf('<w:t>揚地</w:t>',a+1)>=0)throw Error('S-19-03 積揚地欄の位置不一致');xml=xml.slice(0,c)+'<w:t xml:space="preserve">'+esc(r.para)+'</w:t>'+xml.slice(c);}}if(prep&&Object.hasOwn(prepPins,formId))xml=injectPrepCells(xml,prepSlots(formId,partIndex,prep,planned));
     return [n,te.encode(xml)];
    });if(planned){const add=(name,close,insert)=>{const entry=list.find(e=>e[0]===name);if(!entry)throw Error('予定表示部品なし');const xml=td.decode(entry[1]);if(!xml.includes(close)||xml.includes('rIdSKSSPlanHeader')||xml.includes('headerSKSSPlan.xml'))throw Error('予定表示部品不一致');entry[1]=te.encode(xml.replace(close,insert+close));};add('word/_rels/document.xml.rels','</Relationships>','<Relationship Id="rIdSKSSPlanHeader" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="headerSKSSPlan.xml"/>');add('[Content_Types].xml','</Types>','<Override PartName="/word/headerSKSSPlan.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>');list.push(['word/headerSKSSPlan.xml',te.encode('<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="220" w:lineRule="exact"/><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/><w:color w:val="CC0000"/><w:sz w:val="18"/><w:szCs w:val="18"/></w:rPr><w:t>予定下書き・実績ではない / PLAN ONLY - NOT A RECORD</w:t></w:r></w:p></w:hdr>')]);}return new Uint8Array(await zip(list).arrayBuffer());};
    if(mode==='single-docx-raw')return build(0);
@@ -169,6 +182,6 @@ globalThis.SkssRecordWord=(()=>{
   const pack=JSON.parse(td.decode(ab));if(pack.format!=='skss-record-public-derived-v1'||Object.keys(pack.forms).length!==13||Object.values(pack.forms).some(f=>Object.hasOwn(f,'native')))throw Error('公開用Word確認版の形式不一致');publicVerified.add(pack);return pack;
  }
  function generatePublicReview(pack,rows,values){if(!publicVerified.has(pack))throw Error('照合済み公開用Word確認版が必要です。');return generate(pack,rows,values,'converted');}
- function generatePublicPlan(pack,rows,values){if(!publicVerified.has(pack))throw Error('照合済み公開用Word確認版が必要です。');return generate(pack,rows,values,'planned-review');}return Object.freeze({parse,parsePublic,generate,generatePublicReview,generatePublicPlan});
+ function generatePublicPlan(pack,rows,values){if(!publicVerified.has(pack))throw Error('照合済み公開用Word確認版が必要です。');return generate(pack,rows,values,'planned-review');}return Object.freeze({parse,parsePublic,generate,generatePublicReview,generatePublicPlan,describePublicTransfer});
 })();
 

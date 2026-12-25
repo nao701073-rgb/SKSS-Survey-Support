@@ -580,7 +580,7 @@ function attachWordControls(preview,c,plan){
  box.className='batch-word-controls';box.id='record-word-output-panel'; h.textContent='2. Wordで保存・印刷';
  label.textContent='このブラウザーで原本パックを使う（初回のみ）';file.type='file';file.accept='.json,application/json';file.id='record-word-packet';label.append(file);
  msg.setAttribute('role','status');msg.textContent='登録済みの原本パックを確認中です。';
- download.type='button';download.textContent='DOCX変換版の下書きをダウンロード（書式差あり）';download.id='record-word-download';download.className='primary';download.disabled=true;
+ const transferReport=document.createElement('details'),transferTitle=document.createElement('summary'),transferBody=document.createElement('div');transferTitle.textContent='転記できる項目・未転記の理由';transferReport.append(transferTitle,transferBody);transferReport.hidden=true;function showTransferReport(){transferBody.replaceChildren();for(const r of SkssRecordWord.describePublicTransfer(wordPlan,c)){const a=document.createElement('p');a.textContent=r.formId+' 転記：'+(r.yes.join('・')||'なし')+(r.no.length?'／未転記：'+r.no.join('、'):'');transferBody.append(a);}transferReport.hidden=false;}download.type='button';download.textContent='DOCX変換版の下書きをダウンロード（書式差あり）';download.id='record-word-download';download.className='primary';download.disabled=true;
  nativeButton.type='button';nativeButton.id='record-native-word';nativeButton.className='primary';nativeButton.textContent='元のWord形式のままダウンロード';nativeButton.disabled=true;
  nativeHint.id='record-native-hint';
  const keep=key, salt=vault.s, uid=vault.uid;
@@ -613,7 +613,7 @@ function attachWordControls(preview,c,plan){
     nativeButton.hidden=true;nativeButton.disabled=true;label.hidden=sharedGuest;
     download.disabled=onlyPreview||!publicWordPack;
     download.textContent='Word確認版（ZIP）をダウンロード';download.classList.add('primary');
-    retry.hidden=!!publicWordPack;planned.hidden=!(publicWordPack&&wordPlan.some(x=>x.formId==='S-14-05')&&c.recordPreparation?.samples?.length);
+    retry.hidden=!!publicWordPack;if(publicWordPack)showTransferReport();planned.hidden=!(publicWordPack&&wordPlan.some(x=>x.formId==='S-14-05')&&c.recordPreparation?.samples?.length);
     msg.textContent=onlyPreview?'S-12-05のみ選択されています。Word出力は未対応です。ブラウザー下書きを印刷できます。':publicWordPack?'Word確認版 '+total+'部をZIPで保存できます。元の原本形式とは書式差があります。':'公開用Word確認版を取得できませんでした。再取得してください。';
     nativeHint.textContent='公開確認版：従来の共通欄に加え、事前入力で対応・実績を確認したS10/S13/S14の短文字欄のみ追加転記します。S17のタンク欄は未転記です。未対応・長さ超過・測定値・参考係数は空欄のまま。正式原本とは書式差があります。'+exclusion;
    }
@@ -639,7 +639,7 @@ function attachWordControls(preview,c,plan){
    if(!recordWordPack)checkPreparationCopies(c.recordPreparation,Object.fromEntries(wordPlan.map(x=>[x.formId,x.qty])));const zip=recordWordPack?await SkssRecordWord.generate(recordWordPack,wordPlan,c):await SkssRecordWord.generatePublicReview(publicWordPack,wordPlan,c);
    if(!selected())return;
    const url=URL.createObjectURL(zip),a=document.createElement('a');a.href=url;a.download=(recordWordPack?'SKSS_記録簿_':'SKSS_公開用_記録簿確認版_')+total+'部.zip';a.click();setTimeout(()=>URL.revokeObjectURL(url),20000);
-   msg.textContent=(recordWordPack?'Wordファイルを':'公開用Word確認版を')+total+'部出力しました。ダウンロードしたZIPを展開し、Wordで開いて印刷またはPDF保存してください。'+exclusion;
+   if(!recordWordPack){showTransferReport();transferReport.open=true;}msg.textContent=(recordWordPack?'Wordファイルを':'公開用Word確認版を')+total+'部出力しました。ダウンロードしたZIPを展開し、Wordで開いて印刷またはPDF保存してください。'+exclusion;
   }catch(e){if(selected())msg.textContent=e.message||'Wordを出力できませんでした。';}
   finally{if(selected())download.disabled=false;}
  };
@@ -656,7 +656,7 @@ function attachWordControls(preview,c,plan){
   finally{if(selected())nativeButton.disabled=false;}
  };
  const help=document.createElement('p');help.className='hint';help.textContent='ZIPを保存 → 展開 → Wordで書式を確認し、印刷・PDF保存。ブラウザーの印刷は下書き用です。';
- packOptions.hidden=true;box.append(h,msg,nativeButton,download,planned,help,nativeHint,label,packOptions,retry);const slot=$('record-word-controls');slot.replaceChildren(box);slot.hidden=false;void initialize();
+ packOptions.hidden=true;box.append(h,msg,nativeButton,download,planned,transferReport,help,nativeHint,label,packOptions,retry);const slot=$('record-word-controls');slot.replaceChildren(box);slot.hidden=false;void initialize();
 }
 
 function getSavedBatchRecordPlan(c,d=c?.outputs[subKey('record',batchRecordMode)]){
