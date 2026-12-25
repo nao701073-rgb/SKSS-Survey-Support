@@ -5,10 +5,10 @@
  const live=()=>!desk.hidden&&typeof key!=='undefined'&&!!key;
  let data=null,epoch=0,ctrl=null;
  function status(t){$('status').textContent=t;const h=document.getElementById('public-ref-home-status');if(h)h.textContent=t;}
- function clear(){epoch++;ctrl?.abort();ctrl=null;data=null;$('search').value='';$('kind').value='all';$('results').replaceChildren();$('unit').replaceChildren();status('公開用規格・支給原表を準備します。');}
+ function clear(){$('retry').hidden=true;epoch++;ctrl?.abort();ctrl=null;data=null;$('search').value='';$('kind').value='all';$('results').replaceChildren();$('unit').replaceChildren();status('公開用規格・支給原表を準備します。');}
  const make=(tag,txt)=>{const e=document.createElement(tag);e.textContent=txt;return e;};
  async function load(){
-  if(!live()||data||ctrl)return;const id=++epoch;ctrl=new AbortController();
+  if(!live()||data||ctrl)return;const id=++epoch;ctrl=new AbortController();$('retry').hidden=true;
   status('公開用規格を読み込んでいます。');
   try{const zipped=typeof DecompressionStream==='function',opt={credentials:'same-origin',cache:'no-cache',signal:ctrl.signal};
    const hash=async v=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',v))].map(x=>x.toString(16).padStart(2,'0')).join('');
@@ -23,7 +23,7 @@
    let g=0,i=0,lines=0;for(const row of d.rows){if(row.length!==6||!['GOMO','IMO'].includes(row[0])||!row.every(t=>typeof t==='string'&&t.trim()))throw Error('資料行構成不一致');const en=row[4].split(/\r?\n/).filter(t=>t.trim()).length,ja=row[5].split(/\r?\n/).filter(t=>t.trim()).length;if(en!==ja)throw Error('対訳行不一致');if(row[0]==='GOMO'){g++;lines+=en;}else i++;}
    if(g!==329||i!==4||lines!==4559||!d.unit.rows.every(r=>r.length===2&&typeof r[0]==='string'&&/^\d+(?:\.\d+)?$/.test(r[1])))throw Error('件数不一致');
    if(id!==epoch||!live())return;data=d;status('公開用 GOMO 329件（4,559対）・IMO 4件・支給原表単位換算5項目 読込済み');drawUnit();search();
-  }catch(e){if(id===epoch&&live())status('公開用規格を読み込めませんでした。再取得してください。 '+e.message);}
+  }catch(e){if(id===epoch&&live()){$('retry').hidden=false;status('規格を読み込めませんでした。再取得してください。 '+e.message);}}
   finally{if(id===epoch)ctrl=null;}
  }
  function drawUnit(){

@@ -4,10 +4,12 @@ const $=x=>document.getElementById(x), root=$('eighth-guide');
 if(!root)return;
 const setup=$('eighth-setup'), setupMessage=$('eighth-setup-message'),importBtn=$('eighth-import'),status=$('local-reference-status');
 importBtn.addEventListener('click',()=>$('local-reference-import').click());
+if(typeof sharedGuest!=='undefined'&&sharedGuest)importBtn.hidden=true;
 function showSetup(d,ready=true){
  const have=!!d?.products?.size,legend=!!(d?.legends?.size||d?.longLegends?.size);
  $('eighth-form').hidden=!have;setup.hidden=!ready||(have&&legend);
  if(setup.hidden){setupMessage.textContent='';return;}
+ if(typeof sharedGuest!=='undefined'&&sharedGuest&&!have){setupMessage.textContent='第8版データの読み込みを待つか、再取得してください。';return;}
  const previous=status.textContent;
  setupMessage.textContent=(have?'記号の原文・参考仮訳を表示するには、この端末で照合データを追加してください。':'この端末に第8版の照合データがないため、前荷・次荷を選べません。照合データを取り込むと、この端末で検索できます。')+(/^取り込みできませんでした。/.test(previous)?' '+previous:'');
 }
@@ -158,10 +160,10 @@ let rowsSeen, stateNow;
 let publicPack=null,publicController=null,publicEpoch=0,publicAttempted=false;
 const publicLive=()=>typeof state==='object'&&!!state&&typeof key!=='undefined'&&!!key&&!$('desk').hidden;
 const publicStatus=s=>{const n=$('public-tank-status'),h=$('public-tank-home-status');if(n)n.textContent=s;if(h)h.textContent=s;};
-function clearPublicTank(){publicEpoch++;publicController?.abort();publicController=null;publicPack=null;publicAttempted=false;publicStatus('公開用第8版照合データを準備します。');}
+function clearPublicTank(){if($('public-tank-retry'))$('public-tank-retry').hidden=true;publicEpoch++;publicController?.abort();publicController=null;publicPack=null;publicAttempted=false;publicStatus('公開用第8版照合データを準備します。');}
 async function loadPublicTank(){
  if(!publicLive()||publicPack||publicController||publicAttempted)return;
- publicAttempted=true;const id=++publicEpoch;publicController=new AbortController();
+ publicAttempted=true;const id=++publicEpoch;publicController=new AbortController();if($('public-tank-retry'))$('public-tank-retry').hidden=true;
  publicStatus('公開用第8版照合データを読み込んでいます。');
  try{
   const zipped=typeof DecompressionStream==='function',r=await fetch(zipped?'public-tank8-v86.json.gz':'public-tank8-v86.json',{credentials:'same-origin',cache:'no-cache',signal:publicController.signal});
@@ -171,7 +173,7 @@ async function loadPublicTank(){
   if(ab.byteLength!==657739||await hash(ab)!=='54f1f1e4b5209ce1bffc3eafd06de6283c41f27c4197f0ffa6ca808a41d16d18')throw Error('原表派生SHA不一致');
   const p=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(ab));if(p.format!=='skss-public-tank8-v1'||p.edition!==8||p.counts.confirmed!==171659||p.counts.unresolved!==149||p.counts.annotated!==2||p.counts.diagonal!==415||p.matrix.products.length!==415||p.matrix.blocks.length!==289||p.matrix.styles.length!==9453||p.matrix.annotations.length!==0||p.refs.length!==95||p.bodies.length!==58||p.parallel.length!==58)throw Error('データ構成不一致');
   if(id!==publicEpoch||!publicLive())return;publicPack=p;publicStatus('公開用 第8版（2011）｜171,659交点・原文／参考仮訳76組読込済み。保留151、対角空欄415。登録済みの個人用第8版原表を優先します。');refresh(true);
- }catch(e){if(id===publicEpoch&&publicLive())publicStatus('公開用データを読み込めませんでした。再取得してください。 '+e.message);}
+ }catch(e){if(id===publicEpoch&&publicLive()){if($('public-tank-retry'))$('public-tank-retry').hidden=false;publicStatus('第8版データを読み込めませんでした。再取得してください。 '+e.message);}}
  finally{if(id===publicEpoch)publicController=null;}
 }
 $('public-tank-retry')?.addEventListener('click',()=>{publicAttempted=false;void loadPublicTank();});

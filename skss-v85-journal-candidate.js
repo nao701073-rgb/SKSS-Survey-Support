@@ -569,10 +569,13 @@ function attachWordControls(preview,c,plan){
  packHeading.textContent='登録済みの原本パックを入れ替える';
  packOptions.append(packHeading);
  file.setAttribute('aria-label','原本パックを登録または入れ替える');
+ let publicWordPack=null;
+ const retry=document.createElement('button');retry.type='button';retry.textContent='公開用確認版を再取得';retry.hidden=true;retry.onclick=()=>void initialize();
+
  const initialize=async()=>{
   try{const pack=await lookupRecordWordPack();
    if(!selected())return;
-   if(pack){
+   if(pack){publicWordPack=null;retry.hidden=true;nativeButton.hidden=false;download.textContent='DOCX変換版の下書きをダウンロード（書式差あり）';
     const ready=pack.format==='skss-record-template-pack-v2';
     nativeButton.disabled=onlyPreview||!ready;
     download.disabled=onlyPreview;
@@ -580,8 +583,14 @@ function attachWordControls(preview,c,plan){
     nativeHint.textContent=(ready?(onlyPreview?'選択した様式にはWord出力できるものがありません。':('Word出力：'+total+'部。'+(wordPlan.some(r=>pack.forms[r.formId]?.native?.type==='blank')?'原本で位置確認済みの共通欄だけを転記します。見本採取S-14-05は依頼者・船名・貨物、S-17-03は船名・品名・積揚地、S-18-05は依頼者・船名・品名、S-19-03は依頼者・船名・品名・積揚地、S-21-01は依頼者・船名・品名・積地・揚地、S-23-02は依頼者・船名・品名・積揚地。文字幅超過、未確認の現場情報、その他未対応欄は空欄です。原本未記入／原本一部未記入のファイル名をご確認ください。原本形式は保持しますが、Microsoft Word実機・印刷の最終照合が未完のため、業務使用前に書式を確認してください。':'確認済みの依頼者・船名・貨物等の共通欄だけを転記し、現場未確認欄・文字幅超過欄は空欄にします。Microsoft Word実機・印刷の最終照合が未完のため、業務使用前に書式を確認してください。'))):'元のWord形式で出力するには、新しい原本形式パックへの更新が必要です。')+exclusion;
     msg.textContent='原本パック登録済み。このブラウザーでは再登録不要です。';
    }else{
-    msg.textContent='このブラウザーには使える原本パックが登録されていません。';
-    nativeHint.textContent=exclusion.trim();
+    publicWordPack=await window.SkssPublicForms?.getRecordPack();
+    if(!selected())return;
+    nativeButton.hidden=true;nativeButton.disabled=true;label.hidden=sharedGuest;
+    download.disabled=onlyPreview||!publicWordPack;
+    download.textContent='公開用Word確認版をダウンロード';
+    retry.hidden=!!publicWordPack;
+    msg.textContent=publicWordPack?'公開用DOCX確認版（登録不要・原本形式ではありません）。':'公開用Word確認版を取得できませんでした。再取得してください。';
+    nativeHint.textContent='公開確認版：5様式の確認済欄のみ転記（半角12字、S17以外の日本語は10字以内）。他8様式・幅未確認や超過欄は空欄。正式原本とは書式差があります。'+exclusion;
    }
   }catch{if(selected())msg.textContent='このブラウザーでは原本パックの保存領域を開けません。';}
  };
@@ -599,13 +608,13 @@ function attachWordControls(preview,c,plan){
   finally{file.value='';file.disabled=false;}
  };
  download.onclick=async()=>{
-  if(!selected()||onlyPreview||!recordWordPack)return;
+  if(!selected()||onlyPreview||(!recordWordPack&&!publicWordPack))return;
   download.disabled=true;
   try{
-   const zip=await SkssRecordWord.generate(recordWordPack,wordPlan,c);
+   const zip=recordWordPack?await SkssRecordWord.generate(recordWordPack,wordPlan,c):await SkssRecordWord.generatePublicReview(publicWordPack,wordPlan,c);
    if(!selected())return;
-   const url=URL.createObjectURL(zip),a=document.createElement('a');a.href=url;a.download='SKSS_記録簿_'+total+'部.zip';a.click();setTimeout(()=>URL.revokeObjectURL(url),20000);
-   msg.textContent='Wordファイルを'+total+'部出力しました。'+exclusion;
+   const url=URL.createObjectURL(zip),a=document.createElement('a');a.href=url;a.download=(recordWordPack?'SKSS_記録簿_':'SKSS_公開用_記録簿確認版_')+total+'部.zip';a.click();setTimeout(()=>URL.revokeObjectURL(url),20000);
+   msg.textContent=(recordWordPack?'Wordファイルを':'公開用Word確認版を')+total+'部出力しました。'+exclusion;
   }catch(e){if(selected())msg.textContent=e.message||'Wordを出力できませんでした。';}
   finally{if(selected())download.disabled=false;}
  };
@@ -621,7 +630,7 @@ function attachWordControls(preview,c,plan){
   }catch(e){if(selected())msg.textContent=e.message||'原本形式で出力できませんでした。';}
   finally{if(selected())nativeButton.disabled=false;}
  };
- packOptions.hidden=true;box.append(h,nativeButton,nativeHint,msg,label,packOptions,download);preview.prepend(box);void initialize();
+ packOptions.hidden=true;box.append(h,nativeButton,nativeHint,msg,label,packOptions,download,retry);preview.prepend(box);void initialize();
 }
 
 function getSavedBatchRecordPlan(c,d=c?.outputs[subKey('record',batchRecordMode)]){
@@ -645,7 +654,7 @@ function renderBatchRecordFields(c,saved){
   row.className='batch-record-row';label.className='batch-record-label';
   check.type='checkbox';check.disabled=!c;check.name='select-'+code;check.checked=Object.hasOwn(saved?.qty||{},code);
   const titleNode=document.createElement('span');
-  titleNode.textContent=recordChoiceTitle(code)+(pages===null?'':'（原本 '+pages+'ページ／部）');label.append(check,titleNode);
+  titleNode.textContent=recordChoiceTitle(code)+(pages===null?'':sharedGuest?'（Word確認版）':'（原本 '+pages+'ページ／部）');label.append(check,titleNode);
   qtyLabel.textContent='部数';qty.name='qty-'+code;qty.type='number';qty.min=1;qty.max=30;qty.step=1;qty.required=true;
   qty.inputMode='numeric';qty.value=saved?.qty?.[code]??'1';qty.disabled=!check.checked;qty.setAttribute('aria-label',code+' 部数');
   check.addEventListener('change',()=>{qty.disabled=!check.checked;});
@@ -660,7 +669,7 @@ function drawBatchRecordOutput(c,d){
  const preview=$('preview');preview.replaceChildren();preview.classList.add('batch-record-preview');
  const plan=getSavedBatchRecordPlan(c,d);
  const summary=document.createElement('p');summary.className='batch-summary';const original=plan.reduce((sum,{formId,qty})=>sum+(batchForms[formId].pages??0)*qty,0);
- summary.textContent='原本のページ数（照合済み分）：'+original+'ページ'+(plan.some(({formId})=>batchForms[formId].pages===null)?'（S-12-05を除く）':'')+'。ブラウザー印刷は1部につき下書き1ページです。';preview.append(summary);
+ summary.textContent=sharedGuest?'ブラウザー印刷は1部につき下書き1頁。Word確認版は様式により元形式・ページ数と異なります。':'原本のページ数（照合済み分）：'+original+'ページ'+(plan.some(({formId})=>batchForms[formId].pages===null)?'（S-12-05を除く）':'')+'。ブラウザー印刷は1部につき下書き1ページです。';preview.append(summary);
  const items=[['案件番号',c.number],['案件名',c.title],['業務区分',c.kind==='未選択'?'':c.kind],['依頼者',c.client],['船名',c.vessel],['貨物',c.cargo],['積地',c.loadPort],['揚地',c.dischargePlace],['予定日（依頼書）',c.plannedDate],['予定数量（依頼書）',c.plannedQuantity],['施検日（現場記入）',''],['記録・測定値（現場記入）','']];
  for(const code of recordOrder){
   const {title}=batchForms[code];
@@ -696,7 +705,7 @@ function workFields(){resetBatchPreview();$('label-print').replaceChildren();$('
  if(current==='record'&&recordMode===batchRecordMode){renderBatchRecordFields(c,saved);return;}
  if(current==='label'){
   const pick=document.createElement('label'),sel=document.createElement('select');pick.textContent='ラベル様式・枚数（同じ内容）';sel.name='copies';
-  for(const v of ['1','5','10'])sel.append(option(v,{'1':'通常ラベル1枚（原本出力準備中）','5':'正式ラベル5枚（Excel原本形式）','10':'通常ラベル10枚（Excel原本形式）'}[v]));
+  for(const v of ['1','5','10'])sel.append(option(v,(sharedGuest?{'1':'通常ラベル1枚（Excel未対応）','5':'ラベル5枚（Excel確認版）','10':'通常ラベル10枚（Excel確認版）'}:{'1':'通常ラベル1枚（原本出力準備中）','5':'正式ラベル5枚（Excel原本形式）','10':'通常ラベル10枚（Excel原本形式）'})[v]));
   sel.value=saved?.copies||'10';pick.append(sel);$('work-fields').append(pick);
   const common={description:c.cargo,labelVessel:c.vessel,applicant:c.client};
   for(const [title,key,n] of ordinaryLabelFields){
@@ -732,18 +741,18 @@ function attachLabelExcel(preview,c,d){
  const store='label-template-pack-v2',keep=key,salt=vault.s,uid=vault.uid;
  const selected=()=>keep===key&&current==='label'&&$('work-case').value===c.id&&box.isConnected&&!dirty;
  const params={name:'AES-GCM',additionalData:enc.encode(store+':'+uid+':'+salt)};
- async function read(){const x=await rememberDB('readonly',s=>s.get(store));if(!x?.iv||!x?.box)return null;return SkssLabelExcel.parse(new Blob([await crypto.subtle.decrypt({...params,iv:x.iv},keep,x.box)]));}
+ async function read(){const x=await rememberDB('readonly',s=>s.get(store));if(!x?.iv||!x?.box)return window.SkssPublicForms?.getLabelPack()??null;return SkssLabelExcel.parse(new Blob([await crypto.subtle.decrypt({...params,iv:x.iv},keep,x.box)]));}
  async function initialize(){
-  try{const pack=await read();if(!selected())return;proof.replaceChildren();download.disabled=true;label.hidden=!!pack;
-   if(pack){proof.append(SkssLabelExcel.preview(pack,d));download.disabled=false;msg.textContent='Ver.2.0原本準拠パック登録済み。このブラウザーで再登録は不要です。';}
-   else msg.textContent='新版の原本パックを登録すると、原本セルに基づくプレビューとExcel出力を利用できます。';
+  try{const pack=await read();if(!selected())return;proof.replaceChildren();download.disabled=true;const isPublic=pack?.format==='skss-label-public-derived-v1';label.hidden=sharedGuest||!!pack&&!isPublic;
+   if(pack){proof.append(SkssLabelExcel.preview(pack,d));download.disabled=false;h.textContent=isPublic?'サンプルラベル（公開用Excel確認版）':'サンプルラベル（Ver.2.0原本準拠）';download.textContent=isPublic?'公開用Excel確認版をダウンロード':'原本形式のExcelをダウンロード';msg.textContent=isPublic?'公開用確認版（登録不要・元変換書式準拠）。Microsoft Excel実印刷は未検証です。':'Ver.2.0原本準拠パック登録済み。このブラウザーで再登録は不要です。';}
+   else msg.textContent='公開用ラベル確認版を取得できませんでした。もう一度画面を開いてください。';
   }catch(e){if(selected()){proof.replaceChildren();download.disabled=true;msg.textContent=e.message||'原本パックの読み込みに失敗しました。';}}
  }
  file.onchange=async()=>{const item=file.files?.[0];if(!item||!selected())return;file.disabled=true;
   try{await SkssLabelExcel.parse(item);const iv=random(12),ab=await item.arrayBuffer(),encrypted=await crypto.subtle.encrypt({...params,iv},keep,ab);if(!selected())return;await rememberDB('readwrite',s=>s.put({iv,box:encrypted},store));await initialize();}
   catch(e){if(selected())msg.textContent=e.message||'原本パックを登録できませんでした。';}finally{file.value='';file.disabled=false;}
  };
- download.onclick=async()=>{if(!selected()||download.disabled)return;download.disabled=true;try{const pack=await read();if(!selected())return;const blob=SkssLabelExcel.generate(pack,d),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='SKSS_'+(d.copies==='5'?'正式ラベル5':'通常ラベル10')+'.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(url),20000);msg.textContent='原本形式Excelを出力しました。';}catch(e){if(selected())msg.textContent=e.message||'Excel出力に失敗しました。';}finally{if(selected())download.disabled=false;}};
+ download.onclick=async()=>{if(!selected()||download.disabled)return;download.disabled=true;try{const pack=await read();if(!selected())return;const blob=SkssLabelExcel.generate(pack,d),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=(pack?.format==='skss-label-public-derived-v1'?'SKSS_公開用確認版_':'SKSS_')+(d.copies==='5'?(pack?.format==='skss-label-public-derived-v1'?'ラベル5':'正式ラベル5'):'通常ラベル10')+'.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(url),20000);msg.textContent=pack?.format==='skss-label-public-derived-v1'?'公開用Excel確認版を出力しました。':'原本形式Excelを出力しました。';}catch(e){if(selected())msg.textContent=e.message||'Excel出力に失敗しました。';}finally{if(selected())download.disabled=false;}};
  const note=document.createElement('p');note.textContent='画面は出力するExcelの原本セル・罫線・ロゴに基づいたプレビューです。画面上のフォントや縮尺とExcelの実印刷には差があり得ます。サンプル番号・REF・瓶容量・備考は原本に専用欄がないため印字しません。未確認欄は空欄です。';
  box.append(h,msg,label,download,note,proof);preview.append(box);void initialize();
 }
@@ -1723,7 +1732,7 @@ function drawPrivateUnitTable(){
  const t='石油計量表 ASTM D1250-80｜Table 1 単位換算係数（原表）';
  const loc='ASTM D1250-80 Petroleum Measurement Tables Vol. XI｜Table 1｜冊子4頁';
  const found=state?.referencePack?.referenceOriginals?.find(x=>x[0]===t&&x[1]===loc);
- if(!key||!found)return;
+ if(!key||!found){if(sharedGuest)status.hidden=true;return;}
  const lines=found[2].split('\n').map(x=>x.split('｜'));
  if(lines.length!==5||lines.some(x=>x.length!==2||!x[0]||!/^\d+(?:\.\d+)?$/.test(x[1])))return;
  const add=(p,tag,text)=>{const el=document.createElement(tag);el.textContent=text;p.append(el);return el;};
@@ -1872,7 +1881,7 @@ function drawReferenceGroup(group){
  const words=referenceQuery($('local-'+group+'-search').value);
  drawStandardsCatalog(words);
  if(!state||!key)return;
- let rows=state.referencePack?.references;if(!Array.isArray(rows)){status.textContent='この端末では規格・参考資料が未登録です。';return;}
+ let rows=state.referencePack?.references;const registered=$('registered-standard-box');if(registered)registered.hidden=sharedGuest&&(!Array.isArray(rows)||!rows.length);if(!Array.isArray(rows)){status.textContent='この端末では規格・参考資料が未登録です。';return;}
  if(!words.length&&refWorkCategory==='all'&&refStandardFilter==='all'){status.textContent='規格を選ぶか、キーワード・章節番号を入力してください。';return;}
  const hasOriginal=r=>referenceBody(state.referencePack,r)??state.referencePack?.referenceOriginals?.find(a=>a[0]===r?.[0]&&a[1]===r?.[2]);
  const hits=rows.filter(r=>refStandardFilter==='all'||(refStandardFilter==='other'?!standardKeys(r?.[0]).length:standardKeys(r?.[0]).includes(refStandardFilter))).filter(r=>!isInsuranceReference(r?.[0])).filter(r=>!/(?:tank[\s_－-]*cleaning[\s_－-]*guide|タンク[\s・]*クリーニング[\s・]*ガイド)/iu.test(String(r?.[0]??''))).filter(r=>Array.isArray(r)&&r.length===4&&r.every(v=>typeof v==='string')).map((r,i)=>{const keys=referenceWorkKeys(r[0]);return {r,i,keys,score:words.length?scoreStandardReference(r,hasOriginal(r),words):0};}).filter(x=>x.score>=0&&(refWorkCategory==='all'||x.keys.includes(refWorkCategory)||x.keys.includes('shared')))

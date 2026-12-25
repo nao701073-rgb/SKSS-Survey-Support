@@ -10,11 +10,11 @@
  const live=()=>!desk.hidden&&typeof key!=='undefined'&&!!key;
  const status=t=>{ $('status').textContent=t;const home=document.getElementById('public-num-home-status');if(home)home.textContent=t;};
  let index=null,epoch=0,controller=null;
- function clear(){epoch++;controller?.abort();controller=null;index=null;$('type').value='';$('first').value=$('second').value='';$('ack').checked=false;$('result').replaceChildren();status('公開数表を準備します。');$('lookup').disabled=true;}
+ function clear(){$('retry').hidden=true;epoch++;controller?.abort();controller=null;index=null;$('type').value='';$('first').value=$('second').value='';$('ack').checked=false;$('result').replaceChildren();status('公開数表を準備します。');$('lookup').disabled=true;}
  function fields(){const t=types[$('type').value];$('first-label').textContent=t?.inputs[0]||'条件1';$('second-label').textContent=t?.inputs[1]||'条件2';$('second-wrap').hidden=t?.n!==2;$('first').value=$('second').value='';$('ack').checked=false;$('result').replaceChildren();}
  async function load(){
   if(!live()||index||controller)return;
-  const id=++epoch;controller=new AbortController();status('公開許可済み数表を読み込んでいます。');try{
+  const id=++epoch;controller=new AbortController();$('retry').hidden=true;status('公開許可済み数表を読み込んでいます。');try{
    const compressed=typeof DecompressionStream==='function';
    const r=await fetch(compressed?'public-numeric-v184.json.gz':'public-numeric-v184.json',{cache:'no-cache',credentials:'same-origin',signal:controller.signal});if(!r.ok)throw Error(compressed?'通信エラー':'このブラウザーは圧縮形式に未対応です。最新版ブラウザーまたは個人用パックを利用してください。');
    let ab=await r.arrayBuffer();
@@ -27,7 +27,7 @@
     const k=makeKey(t,v);if(m.has(k))throw Error('重複条件');m.set(k,row);counts[t]=(counts[t]||0)+1;}
    for(const [t,e] of Object.entries(types))if(counts[t]!==e.count)throw Error('件数不一致');
    if(id!==epoch||!live())return;index=m;status('公開用 第184版派生｜54,628件読込済み（保留・未再照合・所在未記録を含みません）');$('lookup').disabled=false;
-  }catch(e){if(id===epoch&&live())status('公開数表を読み込めませんでした。再取得してください。 '+e.message);}
+  }catch(e){if(id===epoch&&live()){$('retry').hidden=false;status('数表を読み込めませんでした。再取得してください。 '+e.message);}}
   finally{if(id===epoch)controller=null;}
  }
  $('retry').addEventListener('click',()=>void load());$('type').addEventListener('change',fields);

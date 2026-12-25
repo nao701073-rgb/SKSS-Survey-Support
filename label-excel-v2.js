@@ -31,9 +31,16 @@ globalThis.SkssLabelExcel=(()=>{
   const pack=JSON.parse(td.decode(ab));if(pack.format!=='skss-label-template-v2')throw Error('新版の原本形式パックを選択してください。');
   return pack;
  }
+ const publicVerified=new WeakSet();
+ async function parsePublic(file){
+  if(!file||file.size!==355659)throw Error('公開用ラベル確認版のサイズ不一致');
+  const ab=await file.arrayBuffer(),sha=[...new Uint8Array(await crypto.subtle.digest('SHA-256',ab))].map(n=>n.toString(16).padStart(2,'0')).join('');
+  if(sha!=='ad1db9192859ab523640400d54f6713cc8c0f6703c07e37125dac926cd6ace73')throw Error('公開用ラベル確認版のSHA不一致');
+  const pack=JSON.parse(td.decode(ab));if(pack.format!=='skss-label-public-derived-v1'||Object.keys(pack.forms).sort().join(',')!=='10,5')throw Error('公開用ラベル確認版の形式不一致');publicVerified.add(pack);return pack;
+ }
  function parts(pack,d){
   const mode=String(d.copies),f=pack?.forms?.[mode];
-  if(pack?.format!=='skss-label-template-v2'||!f||!['5','10'].includes(mode))throw Error('正式ラベル5枚か通常ラベル10枚を選択してください。');
+  if((pack?.format!=='skss-label-template-v2'&&!publicVerified.has(pack))||!f||!['5','10'].includes(mode))throw Error('正式ラベル5枚か通常ラベル10枚を選択してください。');
   const kind=String(d.labelKind??'').trim();
   const type=String(d.labelVesselType??'').toUpperCase().trim(),label=['VESSEL','COASTER','BARGE'].includes(type)?type:'VESSEL';
   let vessel=String(d.labelVessel??'').trim(),prefix=String(d.labelPrefix??'').trim().toUpperCase();
@@ -103,5 +110,5 @@ globalThis.SkssLabelExcel=(()=>{
   const footer=direct(direct(root,'headerFooter'),'oddFooter')?.textContent?.replace(/&[LCR]/g,'').trim();if(footer==='B-1-2'){const foot=add(svg,'text',{x:pw-right,y:ph-num(m,'footer',0)*96-3,'font-size':12,'font-family':'Arial, sans-serif','text-anchor':'end',fill:'#111'});foot.textContent=footer;}
   return svg;
  }
- return Object.freeze({parse,generate,preview});
+ return Object.freeze({parse,parsePublic,generate,preview});
 })();

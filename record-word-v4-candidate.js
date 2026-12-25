@@ -97,16 +97,18 @@ globalThis.SkssRecordWord=(()=>{
     return Array.from({length:qty},(_,i)=>[exportName(formId,t,i,blank),doc]);
    })).then(d=>zip(d.flat()));
   }
+  const publicMode=publicVerified.has(pack),publicFields={"S-13-03":['client','vessel','cargo'],"S-15-04":['client','vessel','cargo'],"S-19-03":['client','vessel','cargo'],"S-21-01":['client','vessel','cargo'],"S-17-03":['vessel','cargo']};
   const fields={};
   for(const key of ['client','vessel','cargo']){
    const s=String(values?.[key]??'').replace(/[\u0000-\u001f\u007f]/g,' ').trim();
+   if(publicMode){fields[key]=String(values?.[key]??'').trim();continue;}
    if([...s].length>28)throw Error('依頼者・船名・品名は各28文字以内で入力してください。');
    fields[key]=esc(s);
   }
   return Promise.all(rows.map(async ({formId,qty})=>{
    const t=pack.forms[formId],list=Object.entries(t.entries).map(([n,b])=>{
     const x=bytes(b);if(n!=='word/document.xml')return [n,x];
-    let xml=td.decode(x).replace(/__SKSS_(CLIENT|VESSEL|CARGO)__/g,(_,key)=>fields[key.toLowerCase()]);
+    let xml=td.decode(x).replace(/__SKSS_(CLIENT|VESSEL|CARGO)__/g,(_,key)=>{const v=fields[key.toLowerCase()];if(!publicMode)return v;if(!(publicFields[formId]||[]).includes(key.toLowerCase()))return '';const ascii=/^[A-Za-z0-9 .,'/-]{1,12}$/.test(v),ja=formId!=='S-17-03'&&[...v].length<=10&&/^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}A-Za-z0-9 .,'/ー-]+$/u.test(v);return ascii||ja?esc(v):'';});
     if(mode==='single-docx-raw'&&formId==='S-14-05'&&fields.client){
       const blank='　'.repeat(20),needle='<w:t xml:space="preserve">'+blank+'</w:t>',at=xml.indexOf(needle),pad=values?._nativeClientPad;
       if(at<0||xml.indexOf(needle,at+needle.length)>=0||!xml.slice(Math.max(0,at-1500),at).includes('APPLICANT')||!xml.slice(at,at+1500).includes('DATE')||!Number.isInteger(pad)||pad<0||pad>20)throw Error('S-14-05 依頼者の原本欄を確認できません。');
@@ -126,6 +128,14 @@ globalThis.SkssRecordWord=(()=>{
   if(sha!==pin&&sha!==nativePin)throw Error('この原本パックは、確認済みの版と一致しません。');
   return JSON.parse(td.decode(ab));
  }
- return Object.freeze({parse,generate});
+ const publicVerified=new WeakSet();
+ async function parsePublic(file){
+  if(!file||file.size!==2331205)throw Error('公開用Word確認版のサイズ不一致');
+  const ab=await file.arrayBuffer(),sha=[...new Uint8Array(await crypto.subtle.digest('SHA-256',ab))].map(n=>n.toString(16).padStart(2,'0')).join('');
+  if(sha!=='2168db18ff1f34c24a445e77650249bb82a9a5cc218f6bf6d64fa02e100b3553')throw Error('公開用Word確認版のSHA不一致');
+  const pack=JSON.parse(td.decode(ab));if(pack.format!=='skss-record-public-derived-v1'||Object.keys(pack.forms).length!==13||Object.values(pack.forms).some(f=>Object.hasOwn(f,'native')))throw Error('公開用Word確認版の形式不一致');publicVerified.add(pack);return pack;
+ }
+ function generatePublicReview(pack,rows,values){if(!publicVerified.has(pack))throw Error('照合済み公開用Word確認版が必要です。');return generate(pack,rows,values,'converted');}
+ return Object.freeze({parse,parsePublic,generate,generatePublicReview});
 })();
 
