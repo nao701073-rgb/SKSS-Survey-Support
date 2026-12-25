@@ -7,16 +7,16 @@
  const normalize=x=>String(x).normalize('NFKC').trim().toLowerCase(),aliases={methanol:'メタノール',toluene:'トルエン',isohexane:'イソヘキサン','iso hexane':'イソヘキサン'};
  let rows=null,epoch=0,ctrl=null;
  function status(t){$('status').textContent=t;const h=document.getElementById('public-cargo-home-status');if(h)h.textContent=t;}
- function clear(){epoch++;ctrl?.abort();ctrl=null;rows=null;$('query').value='';$('results').replaceChildren();status('公開用ケミカル係数を準備します。');}
+ function clear(){epoch++;ctrl?.abort();ctrl=null;rows=null;$('query').value='';$('results').replaceChildren();$('retry').hidden=true;status('公開用ケミカル係数を準備します。');}
  async function load(){
-  if(!live()||rows||ctrl)return;const id=++epoch;ctrl=new AbortController();
+  if(!live()||rows||ctrl)return;const id=++epoch;ctrl=new AbortController();$('retry').hidden=true;
   try{const r=await fetch('public-cargo-v86.json',{cache:'no-cache',credentials:'same-origin',signal:ctrl.signal});if(!r.ok)throw Error('通信エラー');
    const ab=await r.arrayBuffer();if(ab.byteLength!==20750)throw Error('サイズ不一致');
    const got=[...new Uint8Array(await crypto.subtle.digest('SHA-256',ab))].map(v=>v.toString(16).padStart(2,'0')).join('');if(got!==sha)throw Error('SHA不一致');
    const d=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(ab));if(d.format!=='skss-public-cargo-word-v1'||d.sourceEdition!=='v86-derived'||d.rows?.length!==309)throw Error('版・件数不一致');
    const seen=new Set();let cross=0,complete=0;for(const r of d.rows){const [n,v,src,x]=r;if(r.length!==4||typeof n!=='string'||n.length>33||!n.trim()||!Array.isArray(v)||v.length!==3||!v.some(a=>a!==null)||!v.every(a=>a===null||(typeof a==='string'&&/^\d+(?:\.\d+)?$/.test(a)))||!Array.isArray(src)||src.length!==3||!src.every(a=>Number.isInteger(a)&&a>0&&a<1000)||!(x===null||(Number.isInteger(x)&&x>0&&x<1000))||seen.has(normalize(n)))throw Error('行形式不一致');seen.add(normalize(n));cross+=x===null?0:1;complete+=v.every(a=>a!==null)?1:0;}
    if(cross!==34||complete!==304)throw Error('内訳不一致');if(id!==epoch||!live())return;rows=d.rows;status('公開用係数309品目 読込済み（協会Word原表目視済。版未確認・一部空欄あり）');
-  }catch(e){if(id===epoch&&live())status('公開用係数の読み込みに失敗しました。再取得してください。 '+e.message);}
+  }catch(e){if(id===epoch&&live()){$('retry').hidden=false;status('係数を読み込めませんでした。再取得してください。 '+e.message);}}
   finally{if(id===epoch)ctrl=null;}
  }
  function search(){

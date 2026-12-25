@@ -3,14 +3,20 @@ const $=id=>document.getElementById(id);
 const sharedGuest=new URLSearchParams(location.search).get('mode')!=='personal';
 const demoRoles=Object.freeze({administrator:'管理者（公開デモ）',validator:'検証者（公開デモ）',guest:'ゲスト',oura:'大浦（公開デモ）'});
 const requestedDemo=new URLSearchParams(location.search).get('role');
-const demoId=Object.hasOwn(demoRoles,requestedDemo??'')?requestedDemo:'guest';
-const spacePrefix=sharedGuest?(demoId==='guest'?'guest.v1.':'demo.'+demoId+'.v1.'):'';
-if(sharedGuest){const wrap=document.createElement('label'),sel=document.createElement('select');wrap.textContent='規定の公開デモID';sel.id='demo-role-choice';for(const [id,title] of Object.entries(demoRoles))sel.append(new Option(title,id));sel.value=demoId;sel.addEventListener('change',()=>{location.href='?role='+encodeURIComponent(sel.value);});wrap.append(sel);$('auth').before(wrap);}
+let demoId=Object.hasOwn(demoRoles,requestedDemo??'')?requestedDemo:'guest';
+let spacePrefix=sharedGuest?(demoId==='guest'?'guest.v1.':'demo.'+demoId+'.v1.'):'';
 const switchMode=document.createElement('a');
 switchMode.href=sharedGuest?'?mode=personal':'?mode=guest';
 switchMode.textContent=sharedGuest?'個人用ログイン・新規登録（従来の保存データ）':'共通ゲストログインへ';
-$('auth').after(switchMode);
-const slot=spacePrefix+'skss.personal.vault.20261217.1';
+if(!sharedGuest)$('auth').after(switchMode);
+if(sharedGuest){
+ document.getElementById('public-start-intro')?.remove();
+ document.querySelector('#home .skdash-top small')?.remove();
+ document.querySelector('footer')?.remove();
+ const notice=document.querySelector('#home .skdash-ann');if(notice){const h=notice.querySelector('h2');if(h)h.textContent='案件';const ps=notice.querySelectorAll('p');if(ps.length>1)ps[1].textContent='このブラウザーに保存します。公開操作画面では検証用データのみ入力してください。';const help=document.createElement('details'),sum=document.createElement('summary'),tip=document.createElement('p');sum.textContent='公開資料について';tip.textContent='ログインは画面の操作用です。公開資料はログイン前にも取得できます。';help.append(sum,tip);notice.append(help);}
+}
+
+let slot=spacePrefix+'skss.personal.vault.20261217.1';
 const enc=new TextEncoder(), dec=new TextDecoder('utf-8',{fatal:true});
 const b64=a=>{let s='';for(let i=0;i<a.length;i+=8192)s+=String.fromCharCode(...a.subarray(i,i+8192));return btoa(s);};
 const ub64=(s,n)=>{if(typeof s!=='string'||s.length>8000000)throw Error(); const a=Uint8Array.from(atob(s),c=>c.charCodeAt(0));if(n&&a.length!==n)throw Error();return a;};
@@ -76,7 +82,7 @@ function decodeState(raw){const s=JSON.parse(raw);if(!s||!Array.isArray(s.cases)
 // v2 stores only referencePack in an immutable, separately encrypted IndexedDB object.
 // The authenticated pointer is INSIDE the cases vault, not in plaintext metadata.
 const refMax=4500000, refBackupMax=10000000;
-const refDB=spacePrefix+'skss-private-reference-v2', refStore='packs';
+let refDB=spacePrefix+'skss-private-reference-v2';const refStore='packs';
 const bytesHash=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');
 function refPointerValid(p){return p&&typeof p.id==='string'&&/^[0-9a-f-]{36}$/u.test(p.id)&&typeof p.sha==='string'&&/^[0-9a-f]{64}$/u.test(p.sha)&&Number.isInteger(p.bytes)&&p.bytes>0&&p.bytes<=refMax;}
 const refAAD=(v,p)=>enc.encode('SKSS-REFERENCE-2:'+v.uid+':'+v.s+':'+p.id+':'+p.sha+':'+p.bytes);
@@ -95,7 +101,7 @@ function refTransaction(mode,fn,dbName=refDB,storeName=refStore){return new Prom
 });}
 // Migration recovery is a separate database, never an alternate active vault.
 // Stored raw is the original AES-GCM encrypted v1 envelope, not plaintext.
-const recoveryDB=spacePrefix+'skss-private-reference-recovery-v1', recoveryStore='legacy-vaults';
+let recoveryDB=spacePrefix+'skss-private-reference-recovery-v1';const recoveryStore='legacy-vaults';
 const recoveryTx=(mode,fn)=>refTransaction(mode,fn,recoveryDB,recoveryStore);
 const recoveryIdValid=id=>typeof id==='string'&&/^[0-9a-f]{64}$/u.test(id);
 async function readLegacyRecovery(id,k,v){
@@ -145,12 +151,12 @@ async function openVault(v,k){const plain=decodeState(dec.decode(await crypto.su
  return plain;}
 // Durable authoritative v2 generation journal. HEAD and immutable snapshot are
 // committed in a single IDB transaction. localStorage is only a cached vault envelope.
-const journalDB=spacePrefix+'skss-private-v2-generation-v1',journalStore='generations';
+let journalDB=spacePrefix+'skss-private-v2-generation-v1';const journalStore='generations';
 const journalTx=(mode,fn)=>refTransaction(mode,fn,journalDB,journalStore);
 // Independent authenticated existence witness. This is not a substitute for the
 // encrypted generation journal; it prevents a missing journal being mistaken for
 // a fresh v1 installation while evidence of an earlier committed v2 survives.
-const witnessDB=spacePrefix+'skss-private-v2-established-v1',witnessStore='receipts',witnessMarkerSlot=slot+'.v2-established';
+let witnessDB=spacePrefix+'skss-private-v2-established-v1',witnessMarkerSlot=slot+'.v2-established';const witnessStore='receipts';
 const witnessTx=(mode,fn)=>refTransaction(mode,fn,witnessDB,witnessStore);
 const witnessAAD=(uid,salt)=>enc.encode('SKSS-V2-ESTABLISHED-1:'+uid+':'+salt);
 async function ensureWitness(j,k){
@@ -356,9 +362,9 @@ async function showGate(){
   $('entry-guide').textContent=exists?'ログインIDとパスワードを入力してください。':'このブラウザー専用のIDとパスワード（12文字以上）を登録します。別のブラウザーや端末とは同期しません。';
   $('confirm-wrap').hidden=exists;$('pw2').required=!exists;$('pw').autocomplete=exists?'current-password':'new-password';$('enter').textContent=exists?'ログイン':'登録して開始';
   if(sharedGuest){
- $('entry-title').textContent=demoRoles[demoId]+' ログイン';
- $('entry-guide').textContent='SKDGと共通の公開デモ情報から規定IDを選択します。この画面のログインはアクセス制御ではありません。公開資料はログイン前でも取得可能です。検証用データのみ使用し、実案件は個人用保管庫を利用してください。';
- $('uid').value=demoId;$('confirm-wrap').hidden=true;$('pw2').required=false;
+ $('entry-title').textContent='ログイン';
+ $('entry-guide').textContent='';$('entry-guide').hidden=true;
+ $('uid').value='';$('confirm-wrap').hidden=true;$('pw2').required=false;
  $('pw').autocomplete='current-password';$('enter').textContent='ログイン';
  $('restore-wrap').hidden=true;$('restore').disabled=true;
 }
@@ -367,7 +373,7 @@ if(!busy)$('enter').disabled=false;
 }
 function hidePassword(){ $('pw').type='password';$('pw-show').textContent='表示';$('pw-show').setAttribute('aria-label','パスワードを表示');$('pw-show').setAttribute('aria-pressed','false'); }
 $('pw-show').onclick=()=>{const button=$('pw-show'),was=$('pw').type==='password';$('pw').type=was?'text':'password';button.textContent=was?'非表示':'表示';button.setAttribute('aria-pressed',String(was));button.setAttribute('aria-label',was?'パスワードを非表示':'パスワードを表示');};
-const keepSlot=slot+'.remember',keepMs=86400000;
+let keepSlot=slot+'.remember';const keepMs=86400000;
 let returnWork=null, resumeActive=false;
 function rememberDB(mode,action){
  return new Promise((resolve,reject)=>{
@@ -401,13 +407,26 @@ async function resumeRemember(){
 }
 function scrub(){clearRecoveryPrompt();wipePreservation();invalidateMigrationProof();journalSeen=null;recordWordPack=null; closeReferenceReader(); clearPrivatePdfs();document.getElementById('insurance-estimate-form')?.reset();pageTrail.length=0;$('go-back').hidden=true;releaseChart();clearReferenceView();returnWork=null;resumeActive=false;$('label-print').replaceChildren();$('label-print').hidden=true;$('resume-work').hidden=true;closeMenu();$('function-search').value='';filterCards();$('work-header').hidden=true;document.body.classList.add('at-entry');hidePassword();key=vault=seen=state=pendingBackup=null;edit=activeCase='';intake=[];$('case-import').value='';$('import-summary').textContent='';$('commit-import').hidden=true;clean();$('case-search').value='';$('desk').hidden=true;$('gate').hidden=false;$('lock').hidden=true;$('auth').reset();$('auth-message').textContent='';$('case-form').reset();$('request-result').textContent='';$('case-list').replaceChildren();$('work-case').replaceChildren();$('work-fields').replaceChildren();$('preview').replaceChildren();$('preview').hidden=true;$('restore').value='';say('');showGate();$('uid').focus();}
 function enter(){renderCapacityMode();$('work-header').hidden=false;document.body.classList.remove('at-entry');hidePassword();$('auth').reset();$('auth-message').textContent='';$('gate').hidden=true;$('desk').hidden=false;$('lock').hidden=false;page('home',true);void restoreChart(); }
+function selectDemoNamespace(uid){
+ if(!sharedGuest||uid===demoId)return;
+ if(!Object.hasOwn(demoRoles,uid)||key||state)throw Error('ログアウトしてからログインしてください。');
+ // Switch only after the existing public demo password check. No password is stored or transferred.
+ demoId=uid;spacePrefix=uid==='guest'?'guest.v1.':'demo.'+uid+'.v1.';
+ slot=spacePrefix+'skss.personal.vault.20261217.1';
+ refDB=spacePrefix+'skss-private-reference-v2';recoveryDB=spacePrefix+'skss-private-reference-recovery-v1';
+ journalDB=spacePrefix+'skss-private-v2-generation-v1';witnessDB=spacePrefix+'skss-private-v2-established-v1';witnessMarkerSlot=slot+'.v2-established';keepSlot=slot+'.remember';
+ journalHint=null;journalSeen=null;pendingBackup=null;gateRead++;
+ const u=new URL(location.href);u.searchParams.delete('mode');if(uid==='guest')u.searchParams.delete('role');else u.searchParams.set('role',uid);history.replaceState(null,'',u);
+}
 $('auth').addEventListener('submit',async e=>{e.preventDefault();if(busy||!journalKnown)return;busy=true;$('enter').disabled=true;clearRecoveryPrompt();
 try{
- const uid=$('uid').value.trim(),pw=$('pw').value,keep=$('remember').checked,original=localStorage.getItem(slot),head=await journalHead();
+ const uid=$('uid').value.trim(),pw=$('pw').value,keep=$('remember').checked;
  if(sharedGuest){
  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(pw))),b=>b.toString(16).padStart(2,'0')).join('');
- if(uid!==demoId||hash!=='c8ef84de8b0d7c80c41db9b408c90694122d4b564d9b8cb80cd2d9963799ffbe')throw Error('ゲストIDまたはパスワードを確認してください。');
+ if(!Object.hasOwn(demoRoles,uid)||hash!=='c8ef84de8b0d7c80c41db9b408c90694122d4b564d9b8cb80cd2d9963799ffbe')throw Error('ログインIDまたはパスワードを確認してください。');
+ selectDemoNamespace(uid);
 }
+ const original=localStorage.getItem(slot),head=await journalHead();
  if(!uid)throw Error('ログインIDを入力してください。');
  if(head){
   if(!validJournal(head)||uid!==head.uid)throw Error('IDまたはパスワードが違うか、保存台帳を開けません。');
@@ -1660,7 +1679,7 @@ function syncStandardSelector(){
 function drawStandardsCatalog(words){
  const dock=$('official-standard-index');if(!dock)return;
  dock.replaceChildren();dock.hidden=true;
- if(!state||!key)return;
+ if(sharedGuest||!state||!key)return;
  if(refStandardFilter==='other')return;
  const list=availableStandards().filter(r=>refStandardFilter==='all'?
    words.every(({terms})=>terms.some(w=>norm([r.en,r.code,r.ja,r.aliases].join(' ')).includes(w))):r.id===refStandardFilter);

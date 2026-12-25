@@ -1,7 +1,7 @@
 'use strict';
 // Private initial-set importer. Data never leaves the current browser.
 (() => {
- const root=document.getElementById('home');if(!root)return;
+ const root=document.getElementById('home');if(!root||typeof sharedGuest==='undefined'||sharedGuest)return;
  const box=document.createElement('details'),summary=document.createElement('summary'),hint=document.createElement('p'),label=document.createElement('label'),input=document.createElement('input'),msg=document.createElement('p');
  box.id='skss-initial-set';summary.textContent='新しいPC・ブラウザーの初回セット登録';hint.textContent='権限のある方に配布された私用セットを選択すると、参考資料・記録簿原本・サンプルラベル原本をまとめてこのブラウザーに初回1回だけ登録します。案件の共有や中央ログインではありません。別の原本が登録済みの場合は上書きしません。';label.textContent='初回セット（JSON）';input.type='file';input.accept='.json,application/json';input.id='skss-initial-set-file';label.append(input);msg.id='skss-initial-set-status';msg.setAttribute('role','status');box.append(summary,hint,label,msg);root.append(box);
  const storeLabel='label-template-pack-v2';
