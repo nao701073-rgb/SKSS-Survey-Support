@@ -615,7 +615,7 @@ function attachWordControls(preview,c,plan){
     download.textContent='Word確認版（ZIP）をダウンロード';download.classList.add('primary');
     retry.hidden=!!publicWordPack;if(publicWordPack)showTransferReport();planned.hidden=!(publicWordPack&&wordPlan.some(x=>x.formId==='S-14-05')&&c.recordPreparation?.samples?.length);
     msg.textContent=onlyPreview?'S-12-05のみ選択されています。Word出力は未対応です。ブラウザー下書きを印刷できます。':publicWordPack?'Word確認版 '+total+'部をZIPで保存できます。元の原本形式とは書式差があります。':'公開用Word確認版を取得できませんでした。再取得してください。';
-    nativeHint.textContent='公開Word確認版13様式：案件の依頼者・船名・品名は確認済みの原本欄へ自動転記（S06/07/09は予定貨物のみ）。積揚地はS10/S13/S15/S19/S21の対応欄へ転記します。欄別の転記結果・保留理由を確認できます。許容幅を超える長い英字名は確認済み7様式のみ入力文字を8ptに調整し、合格幅を超える値は切り詰めず空欄にします。見本の予定は別の「予定下書きWord」、確認済み実績は通常のWord確認版へ。未対応・幅超過・実測値は空欄です。正式原本とは書式差があります（S05 A3、S06/07/09罫線等）。'+exclusion;
+    nativeHint.textContent='公開Word確認版13様式：案件の依頼者・船名・品名は確認済みの原本欄へ自動転記（S06/07/09は予定貨物のみ）。積揚地はS10/S13/S15/S19/S21、明示登録した施検実績日はS05/S13/S15/S18/S19/S21/S23の対応欄へ。依頼書の予定日とは別です。欄別の転記結果・保留理由を確認できます。許容幅を超える長い英字名は確認済み7様式のみ入力文字を8ptに調整し、合格幅を超える値は切り詰めず空欄にします。見本の予定は別の「予定下書きWord」、確認済み実績は通常のWord確認版へ。未対応・幅超過・実測値は空欄です。正式原本とは書式差があります（S05 A3、S06/07/09罫線等）。'+exclusion;
    }
   }catch{if(selected())msg.textContent='このブラウザーでは原本パックの保存領域を開けません。';}
  };
@@ -730,7 +730,7 @@ function drawBatchRecordOutput(c,d){
  const summary=document.createElement('p');summary.className='batch-summary';const original=plan.reduce((sum,{formId,qty})=>sum+(batchForms[formId].pages??0)*qty,0);
  summary.textContent=sharedGuest?'ブラウザー印刷は1部につき下書き1頁。Word確認版は様式により元形式・ページ数と異なります。':'原本のページ数（照合済み分）：'+original+'ページ'+(plan.some(({formId})=>batchForms[formId].pages===null)?'（S-12-05を除く）':'')+'。ブラウザー印刷は1部につき下書き1ページです。';preview.append(summary);
  if(c.recordPreparation){const panel=document.createElement('section'),heading=document.createElement('h3'),p=document.createElement('p');panel.className='batch-word-controls';heading.textContent='事前入力の保存内容（原本転記の確認）';const r=c.recordPreparation;p.textContent='陸上 '+r.shore.length+'件／本船 '+r.vessel.length+'件／見本 '+r.samples.length+'行（確認済み実績 '+r.samples.filter(x=>x.actualConfirmed).length+'行）／参考係数 '+(r.reference?.selected.length||0)+'項目。'+(r.transferConfirmed?'対応・実績確認済み。公開確認版の短値・確認欄のみ転記します。':'追加転記は未承認です。');panel.append(heading,p);preview.append(panel);}
- const items=[['案件番号',c.number],['案件名',c.title],['業務区分',c.kind==='未選択'?'':c.kind],['依頼者',c.client],['船名',c.vessel],['貨物',c.cargo],['積地',c.loadPort],['揚地',c.dischargePlace],['予定日（依頼書）',c.plannedDate],['予定数量（依頼書）',c.plannedQuantity],['施検日（現場記入）',''],['記録・測定値（現場記入）','']];
+ const items=[['案件番号',c.number],['案件名',c.title],['業務区分',c.kind==='未選択'?'':c.kind],['依頼者',c.client],['船名',c.vessel],['貨物',c.cargo],['積地',c.loadPort],['揚地',c.dischargePlace],['施検場所（案件登録値）',c.inspectionPlace],['予定日（依頼書）',c.plannedDate],['予定数量（依頼書）',c.plannedQuantity],['施検実績日（明示登録値）',c.date],['記録・測定値（現場記入）','']];
  for(const code of recordOrder){
   const {title}=batchForms[code];
   if(!Object.hasOwn(d.qty,code))continue;
@@ -738,7 +738,7 @@ function drawBatchRecordOutput(c,d){
    const sheet=document.createElement('section'), heading=document.createElement('h2'), sub=document.createElement('p'), dl=document.createElement('dl');
    sheet.className='batch-record-sheet';sheet.dataset.formId=code;
    heading.textContent=title;sub.textContent=code+' ｜ 下書き（正式様式ではありません） ｜ '+i+' / '+d.qty[code]+'部';
-   for(const [name,value] of items){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=name;dd.textContent=value||'';dl.append(dt,dd);}
+   for(const [name,value] of (code==='S-14-05'?[...items,['依頼時の採取計画・条件（実績ではない）',c.samplePlan]]:items)){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=name;dd.textContent=value||'';dl.append(dt,dd);}
    sheet.append(heading,sub,dl);preview.append(sheet);
   }
  }
