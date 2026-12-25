@@ -615,7 +615,7 @@ function attachWordControls(preview,c,plan){
     download.textContent='Word確認版（ZIP）をダウンロード';download.classList.add('primary');
     retry.hidden=!!publicWordPack;if(publicWordPack)showTransferReport();planned.hidden=!(publicWordPack&&wordPlan.some(x=>x.formId==='S-14-05')&&c.recordPreparation?.samples?.length);
     msg.textContent=onlyPreview?'S-12-05のみ選択されています。Word出力は未対応です。ブラウザー下書きを印刷できます。':publicWordPack?'Word確認版 '+total+'部をZIPで保存できます。元の原本形式とは書式差があります。':'公開用Word確認版を取得できませんでした。再取得してください。';
-    nativeHint.textContent='公開確認版：従来の共通欄に加え、事前入力で対応・実績を確認したS10/S13/S14の短文字欄のみ追加転記します。S17のタンク欄は未転記です。未対応・長さ超過・測定値・参考係数は空欄のまま。正式原本とは書式差があります。'+exclusion;
+    nativeHint.textContent='公開確認版：従来の共通欄に加え、事前入力で対応・実績を確認したS10/S13/S14の短文字欄のみ追加転記します。S17のタンク欄は未転記です。未対応・長さ超過・測定値・参考係数は空欄のまま。正式原本とは書式差があります。S05はA3、S06/07/09は変換で生じた罫線等の差が残ります。'+exclusion;
    }
   }catch{if(selected())msg.textContent='このブラウザーでは原本パックの保存領域を開けません。';}
  };
