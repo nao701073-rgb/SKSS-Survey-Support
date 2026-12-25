@@ -5,7 +5,7 @@ if(!root)return;
 const setup=$('eighth-setup'), setupMessage=$('eighth-setup-message'),importBtn=$('eighth-import'),status=$('local-reference-status');
 importBtn.addEventListener('click',()=>$('local-reference-import').click());
 function showSetup(d,ready=true){
- const have=!!d?.products?.size,legend=!!d?.legends?.size;
+ const have=!!d?.products?.size,legend=!!(d?.legends?.size||d?.longLegends?.size);
  $('eighth-form').hidden=!have;setup.hidden=!ready||(have&&legend);
  if(setup.hidden){setupMessage.textContent='';return;}
  const previous=status.textContent;
@@ -155,10 +155,36 @@ function draw(d){
  
 }
 let rowsSeen, stateNow;
+let publicPack=null,publicController=null,publicEpoch=0,publicAttempted=false;
+const publicLive=()=>typeof state==='object'&&!!state&&typeof key!=='undefined'&&!!key&&!$('desk').hidden;
+const publicStatus=s=>{const n=$('public-tank-status'),h=$('public-tank-home-status');if(n)n.textContent=s;if(h)h.textContent=s;};
+function clearPublicTank(){publicEpoch++;publicController?.abort();publicController=null;publicPack=null;publicAttempted=false;publicStatus('公開用第8版照合データを準備します。');}
+async function loadPublicTank(){
+ if(!publicLive()||publicPack||publicController||publicAttempted)return;
+ publicAttempted=true;const id=++publicEpoch;publicController=new AbortController();
+ publicStatus('公開用第8版照合データを読み込んでいます。');
+ try{
+  const zipped=typeof DecompressionStream==='function',r=await fetch(zipped?'public-tank8-v86.json.gz':'public-tank8-v86.json',{credentials:'same-origin',cache:'no-cache',signal:publicController.signal});
+  if(!r.ok)throw Error(zipped?'通信エラー':'圧縮形式非対応。個人用原表パックまたは最新版ブラウザーをご利用ください。');
+  let ab=await r.arrayBuffer();const hash=async v=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',v))].map(x=>x.toString(16).padStart(2,'0')).join('');
+  if(zipped&&ab.byteLength===61451){if(await hash(ab)!=='8808d8ee18f2143862c8345609d8a0fdd8b51cf54657c6107efd2c6a526f7b9f')throw Error('圧縮SHA不一致');ab=await new Response(new Blob([ab]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();}
+  if(ab.byteLength!==657739||await hash(ab)!=='54f1f1e4b5209ce1bffc3eafd06de6283c41f27c4197f0ffa6ca808a41d16d18')throw Error('原表派生SHA不一致');
+  const p=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(ab));if(p.format!=='skss-public-tank8-v1'||p.edition!==8||p.counts.confirmed!==171659||p.counts.unresolved!==149||p.counts.annotated!==2||p.counts.diagonal!==415||p.matrix.products.length!==415||p.matrix.blocks.length!==289||p.matrix.styles.length!==9453||p.matrix.annotations.length!==0||p.refs.length!==95||p.bodies.length!==58||p.parallel.length!==58)throw Error('データ構成不一致');
+  if(id!==publicEpoch||!publicLive())return;publicPack=p;publicStatus('公開用 第8版（2011）｜171,659交点・原文／参考仮訳76組読込済み。保留151、対角空欄415。登録済みの個人用第8版原表を優先します。');refresh(true);
+ }catch(e){if(id===publicEpoch&&publicLive())publicStatus('公開用データを読み込めませんでした。再取得してください。 '+e.message);}
+ finally{if(id===publicEpoch)publicController=null;}
+}
+$('public-tank-retry')?.addEventListener('click',()=>{publicAttempted=false;void loadPublicTank();});
+window.addEventListener('pagehide',clearPublicTank);
+
 function refresh(force=false){
- const rows=typeof state==='object'&&state&&state.referencePack?.references;
- if(!Array.isArray(rows)){rowsSeen=null;stateNow=extract([]);from.value=to.value='';options(from,stateNow.products);options(to,stateNow.products);search.disabled=true;result.replaceChildren();showSetup(stateNow,!!(typeof state==='object'&&state));return;}
- if(force||rows!==rowsSeen){rowsSeen=rows;stateNow=extract(rows,state.referencePack.tank8Matrix,state.referencePack.referenceBodies,state.referencePack.referenceParallel);options(from,stateNow.products);options(to,stateNow.products);search.disabled=!stateNow.products.size;}
+ if(!publicLive()){if(publicPack||publicController||publicAttempted)clearPublicTank();rowsSeen=null;stateNow=extract([]);from.value=to.value='';options(from,stateNow.products);options(to,stateNow.products);search.disabled=true;result.replaceChildren();showSetup(stateNow,false);return;}
+ if(!publicPack&&!publicAttempted)void loadPublicTank();
+ const registered=state.referencePack,ownRows=registered?.references;
+ const hasPrivate=!!registered?.tank8Matrix||(Array.isArray(ownRows)&&ownRows.some(r=>String(r?.[0]||'').startsWith('Tank Cleaning Guide 第8版（2011）')));
+ const rows=hasPrivate?ownRows:publicPack?.refs,matrix=hasPrivate?registered?.tank8Matrix:publicPack?.matrix,bodies=hasPrivate?registered?.referenceBodies:publicPack?.bodies,parallel=hasPrivate?registered?.referenceParallel:publicPack?.parallel;
+ if(!Array.isArray(rows)){rowsSeen=null;stateNow=extract([]);from.value=to.value='';options(from,stateNow.products);options(to,stateNow.products);search.disabled=true;result.replaceChildren();showSetup(stateNow,true);return;}
+ if(force||rows!==rowsSeen){rowsSeen=rows;stateNow=extract(rows,matrix,bodies,parallel);options(from,stateNow.products);options(to,stateNow.products);search.disabled=!stateNow.products.size;}
  showSetup(stateNow);
  if(stateNow.products.size)draw(stateNow);else result.replaceChildren();
 }
