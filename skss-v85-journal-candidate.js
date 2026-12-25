@@ -615,7 +615,7 @@ function attachWordControls(preview,c,plan){
     download.textContent='Word確認版（ZIP）をダウンロード';download.classList.add('primary');
     retry.hidden=!!publicWordPack;if(publicWordPack)showTransferReport();planned.hidden=!(publicWordPack&&wordPlan.some(x=>x.formId==='S-14-05')&&c.recordPreparation?.samples?.length);
     msg.textContent=onlyPreview?'S-12-05のみ選択されています。Word出力は未対応です。ブラウザー下書きを印刷できます。':publicWordPack?'Word確認版 '+total+'部をZIPで保存できます。元の原本形式とは書式差があります。':'公開用Word確認版を取得できませんでした。再取得してください。';
-    nativeHint.textContent='公開確認版：従来の共通欄に加え、事前入力で対応・実績を確認したS10/S13/S14の短文字欄のみ追加転記します。S17のタンク欄は未転記です。未対応・長さ超過・測定値・参考係数は空欄のまま。正式原本とは書式差があります。S05はA3、S06/07/09は変換で生じた罫線等の差が残ります。'+exclusion;
+    nativeHint.textContent='公開Word確認版13様式：案件の依頼者・船名・品名は確認済みの原本欄へ自動転記（S06/07/09は予定貨物のみ）。積揚地はS10/S13/S15/S19/S21の対応欄へ転記します。欄別の転記結果・保留理由を確認できます。許容幅を超える長い英字名は確認済み7様式のみ入力文字を8ptに調整し、合格幅を超える値は切り詰めず空欄にします。見本の予定は別の「予定下書きWord」、確認済み実績は通常のWord確認版へ。未対応・幅超過・実測値は空欄です。正式原本とは書式差があります（S05 A3、S06/07/09罫線等）。'+exclusion;
    }
   }catch{if(selected())msg.textContent='このブラウザーでは原本パックの保存領域を開けません。';}
  };
@@ -655,7 +655,7 @@ function attachWordControls(preview,c,plan){
   }catch(e){if(selected())msg.textContent=e.message||'原本形式で出力できませんでした。';}
   finally{if(selected())nativeButton.disabled=false;}
  };
- const help=document.createElement('p');help.className='hint';help.textContent='ZIPを保存 → 展開 → Wordで書式を確認し、印刷・PDF保存。ブラウザーの印刷は下書き用です。';
+ const help=document.createElement('p');help.className='hint';help.textContent='原本に近い書式で出力する場合はWord確認版ZIPを保存 → 展開 → Wordで開いて印刷・PDF保存。「下書きの印刷」はブラウザーのプレビュー用でWordとは別です。';
  packOptions.hidden=true;box.append(h,msg,nativeButton,download,planned,transferReport,help,nativeHint,label,packOptions,retry);const slot=$('record-word-controls');slot.replaceChildren(box);slot.hidden=false;void initialize();
 }
 
@@ -687,7 +687,7 @@ function appendRecordPreparation(c){
  let selectedRef=null;function showRef(){refList.replaceChildren();selectedRef=null;if(c.kind!=='ケミカル'){refHelp.textContent='案件の業務区分がケミカルの場合に、品名を照合します。石油類の補正値は流用しません。'+(saved.reference?' 以前の選択参考値は保存済みですが現在の品名・区分には適用しません。':'');return;}selectedRef=window.SkssCargoReference?.findExact(c.cargo)||null;if(!selectedRef){refHelp.textContent='一致する目視済み協会Word原表値を取得できません。未照合のExcel値は補完せず、別途原表で確認してください。'+(saved.reference?' 以前の選択参考値は保存済みですが現在の品名には適用しません。':'');return;}
  refHelp.textContent=selectedRef.name+'｜協会Word原表 No.'+selectedRef.wordNo+'（版未確認）'+(selectedRef.excelRow?'／△SG・△Vol一致のみ Excel Ver.1.1 '+selectedRef.excelRow+'行（密度定義は別）':'');for(let i=0;i<3;i++){const l=document.createElement('label'),x=document.createElement('input');x.type='checkbox';x.dataset.prepRef=String(i);x.disabled=selectedRef.values[i]===null;x.checked=!!(saved.reference?.name===selectedRef.name&&saved.reference.wordNo===selectedRef.wordNo&&JSON.stringify(saved.reference.values)===JSON.stringify(selectedRef.values)&&saved.reference.selected.includes(i));l.append(x,document.createTextNode(' '+['△SG/℃','△Vol/℃','SG 15/4℃（比重）'][i]+'：'+(selectedRef.values[i]??'未収録')+'（参考として確認）'));refList.append(l);} }
  retry.onclick=()=>{showRef();dirty=true;};showRef();
- const transfer=document.createElement('label'),confirm=document.createElement('input');confirm.type='checkbox';confirm.id='prep-confirm-transfer';confirm.checked=saved.transferConfirmed;transfer.append(confirm,document.createTextNode(' 原本欄とタンク・採取実績の対応を確認し、確認済み公開Word欄への転記を希望する'));host.append(transfer);
+ const transfer=document.createElement('label'),confirm=document.createElement('input');confirm.type='checkbox';confirm.id='prep-confirm-transfer';confirm.checked=saved.transferConfirmed;transfer.append(confirm,document.createTextNode(' タンク・確認済み採取実績を公開Word確認版へ転記する（依頼書の対応済み共通欄・予定下書きにはこのチェックは不要）'));host.append(transfer);
  host.addEventListener('input',e=>{refreshWarnings();const x=e.target;if(x===confirm)return;confirm.checked=false;const k=x.dataset?.prepField;if(k&&k!=='actualConfirmed'&&(k==='side'||k==='tank'||k.startsWith('actual'))){const row=x.closest('.prep-sample-row');const ack=row?.querySelector('[data-prep-field="actualConfirmed"]');if(ack)ack.checked=false;}});
  samples.addEventListener('click',e=>{if(e.target instanceof HTMLButtonElement)confirm.checked=false;});add.addEventListener('click',()=>{confirm.checked=false;});
  const note=document.createElement('p');note.textContent='公開Word確認版の追加対応：S10陸上1（英数字4字）、S13本船14（3字）、S14陸7＋船9の確認済み実績（陸番号4字・船番号2字・KIND原本コード・SIZE & NUMBER短表記・SEAL NO.英数字4字・数字8桁は10pt、英数字5字・数字9桁は9pt、数字10桁は8pt（入力文字のみ。これ以上は未転記）・採取器／容器の原本コード、本船採取箇所）。S17のタンク番号と陸上採取方法欄は書式または定義未確定につき保存のみ。超過・未確認・未対応欄は空欄、入力値は保存します。原本形式、化学参考値・実測値には追加転記しません。';host.append(note);
