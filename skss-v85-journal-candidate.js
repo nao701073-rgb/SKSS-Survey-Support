@@ -43,6 +43,17 @@ const labels={report:'サーベイレポート作成',memo:'現場メモ',record
 const kinds=['未選択','ケミカル','オイル','バルク','マリン','保険'];
 const limits={id:50,number:80,title:120,kind:20,date:20,vessel:200,cargo:200,client:200,status:20,caseMemo:5000,fact:8000,statement:8000,pending:8000};
 const requestLimits={loadPort:100,dischargePlace:160,inspectionPlace:160,plannedDate:80,plannedQuantity:80,samplePlan:2000}; Object.assign(limits,requestLimits);
+const PREP_SAMPLE_FIELDS=['side','tank','planMethod','planCount','planBottle','planSeal','actualKind','actualSizeCount','actualSeal','actualSampler','actualLocation','actualContainer'];
+function validatePreparation(p){
+ if(!p||typeof p!=='object'||Array.isArray(p)||Object.keys(p).sort().join(',')!=='reference,samples,shore,transferConfirmed,vessel'||typeof p.transferConfirmed!=='boolean')throw Error('記録簿事前入力の形式が正しくありません。');
+ const cleanText=(v,max)=>typeof v==='string'&&v.length<=max&&!/[\u0000-\u001f\u007f]/u.test(v);
+ for(const k of ['shore','vessel'])if(!Array.isArray(p[k])||p[k].length>30||p[k].some(v=>!cleanText(v,40)||!v.trim())||new Set(p[k]).size!==p[k].length)throw Error('タンク番号は重複なし・各30件・40文字以内で指定してください。');
+ if(!Array.isArray(p.samples)||p.samples.length>30)throw Error('見本行は30行以内です。');
+ for(const r of p.samples){if(!r||Object.keys(r).sort().join(',')!==[...PREP_SAMPLE_FIELDS,'actualConfirmed'].sort().join(',')||typeof r.actualConfirmed!=='boolean'||!['shore','vessel'].includes(r.side)||!r.tank.trim()||PREP_SAMPLE_FIELDS.some(k=>!cleanText(r[k],k==='tank'?40:80))||['planCount','planBottle'].some(k=>r[k]&&!/^\d{1,6}$/.test(r[k])))throw Error('見本行の入力形式を確認してください。');}
+ if(p.reference!==null){const r=p.reference;if(!r||Object.keys(r).sort().join(',')!=='excelRow,name,selected,values,wordNo'||!cleanText(r.name,80)||!Number.isInteger(r.wordNo)||r.wordNo<1||r.wordNo>999||!(r.excelRow===null||(Number.isInteger(r.excelRow)&&r.excelRow>0&&r.excelRow<1000))||!Array.isArray(r.values)||r.values.length!==3||r.values.some(v=>v!==null&&(typeof v!=='string'||!/^\d+(?:\.\d+)?$/.test(v)))||!Array.isArray(r.selected)||!r.selected.length||new Set(r.selected).size!==r.selected.length||r.selected.some(i=>!Number.isInteger(i)||i<0||i>2||r.values[i]===null))throw Error('ケミカル参考値の形式を確認してください。');}
+ return p;
+}
+const blankPreparation=()=>({shore:[],vessel:[],samples:[],reference:null,transferConfirmed:false});
 const sampleFields=[['タンクNo.・採取場所','tank',100],['必要本数（計画）','requiredCount',6],['瓶容量（mL）','bottleMl',6],['実採取本数','actualCount',6],['封印No.','sealNo',100]];
 let recordMode='作業記録';
 const batchRecordMode='一括作成';
@@ -92,7 +103,7 @@ const mayLeave=()=>!busy&&(!dirty||window.confirm('保存していない入力�
 function clean(){dirty=false;}
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
 function asVault(raw){if(typeof raw!=='string'||raw.length>10000000)throw Error();const v=JSON.parse(raw);if(!v||![1,2].includes(v.v)||typeof v.uid!=='string'||!v.uid.trim()||v.uid.length>40)throw Error();ub64(v.s,16);ub64(v.iv,12);if(ub64(v.box).length<16)throw Error();return v;}
-function decodeState(raw){const s=JSON.parse(raw);if(!s||!Array.isArray(s.cases)||s.cases.length>500)throw Error();const ids=new Set();for(const c of s.cases){if(c&&typeof c==='object'){c.client??='';c.status??='作業中';c.caseMemo??='';for(const k of Object.keys(requestLimits))c[k]??='';}if(!c||!c.id||ids.has(c.id)||Object.entries(limits).some(([k,n])=>typeof c[k]!=='string'||c[k].length>n)||!kinds.includes(c.kind))throw Error();ids.add(c.id);if(!c.outputs||typeof c.outputs!=='object'||Array.isArray(c.outputs))throw Error();for(const [k,d] of Object.entries(c.outputs))validateOutput(k,d);}return s;}
+function decodeState(raw){const s=JSON.parse(raw);if(!s||!Array.isArray(s.cases)||s.cases.length>500)throw Error();const ids=new Set();for(const c of s.cases){if(c&&typeof c==='object'){c.client??='';c.status??='作業中';c.caseMemo??='';for(const k of Object.keys(requestLimits))c[k]??='';}if(!c||!c.id||ids.has(c.id)||Object.entries(limits).some(([k,n])=>typeof c[k]!=='string'||c[k].length>n)||!kinds.includes(c.kind))throw Error();ids.add(c.id);if(c.recordPreparation!==undefined)validatePreparation(c.recordPreparation);if(!c.outputs||typeof c.outputs!=='object'||Array.isArray(c.outputs))throw Error();for(const [k,d] of Object.entries(c.outputs))validateOutput(k,d);}return s;}
 // v2 stores only referencePack in an immutable, separately encrypted IndexedDB object.
 // The authenticated pointer is INSIDE the cases vault, not in plaintext metadata.
 const refMax=4500000, refBackupMax=10000000;
@@ -518,7 +529,7 @@ $('case-search').addEventListener('input',()=>{if(state)lists();});
 $('case-form').addEventListener('input',()=>{dirty=true;});
 $('new').addEventListener('click',()=>{if(!mayLeave())return;loadCase('');lists();$('case-form').elements.number.focus();});
 $('case-form').addEventListener('submit',async e=>{e.preventDefault();if(busy||!state)return;busy=true;try{const data=Object.fromEntries(new FormData(e.currentTarget));for(const k of Object.keys(data))data[k]=data[k].trim();
-if(!data.number||!data.title)throw Error('案件番号と案件名を入力してください。');if(state.cases.some(c=>c.id!==edit&&c.number.normalize('NFKC').toLowerCase()===data.number.normalize('NFKC').toLowerCase()))throw Error('その案件番号はすでに登録されています。');if(!edit&&state.cases.length>=500)throw Error('登録できる案件は500件までです。');const old=state.cases.find(c=>c.id===edit),c={...data,id:old?.id||crypto.randomUUID(),outputs:old?.outputs||{}};await save({cases:old?state.cases.map(x=>x.id===c.id?c:x):[c,...state.cases]});edit=activeCase=c.id;clean();lists();loadCase(edit);say('案件を保存しました。');}catch(e){say(e.message||'保存できませんでした。');}finally{busy=false;}});
+if(!data.number||!data.title)throw Error('案件番号と案件名を入力してください。');if(state.cases.some(c=>c.id!==edit&&c.number.normalize('NFKC').toLowerCase()===data.number.normalize('NFKC').toLowerCase()))throw Error('その案件番号はすでに登録されています。');if(!edit&&state.cases.length>=500)throw Error('登録できる案件は500件までです。');const old=state.cases.find(c=>c.id===edit),c={...data,id:old?.id||crypto.randomUUID(),outputs:old?.outputs||{},...(old?.recordPreparation?{recordPreparation:old.recordPreparation}:{})};await save({cases:old?state.cases.map(x=>x.id===c.id?c:x):[c,...state.cases]});edit=activeCase=c.id;clean();lists();loadCase(edit);say('案件を保存しました。');}catch(e){say(e.message||'保存できませんでした。');}finally{busy=false;}});
 function openCaseFromWork(fresh){
  const target={page:current,kind:business};
  if(!page('cases'))return;
@@ -604,7 +615,7 @@ function attachWordControls(preview,c,plan){
     download.textContent='公開用Word確認版をダウンロード';
     retry.hidden=!!publicWordPack;
     msg.textContent=publicWordPack?'公開用DOCX確認版（登録不要・原本形式ではありません）。':'公開用Word確認版を取得できませんでした。再取得してください。';
-    nativeHint.textContent='公開確認版：5様式の確認済欄のみ転記（半角12字、S17以外の日本語は10字以内）。他8様式・幅未確認や超過欄は空欄。正式原本とは書式差があります。'+exclusion;
+    nativeHint.textContent='公開確認版：従来の共通欄に加え、事前入力で対応・実績を確認したS10/S13/S14の短文字欄のみ追加転記します。S17のタンク欄は未転記です。未対応・長さ超過・測定値・参考係数は空欄のまま。正式原本とは書式差があります。'+exclusion;
    }
   }catch{if(selected())msg.textContent='このブラウザーでは原本パックの保存領域を開けません。';}
  };
@@ -625,7 +636,7 @@ function attachWordControls(preview,c,plan){
   if(!selected()||onlyPreview||(!recordWordPack&&!publicWordPack))return;
   download.disabled=true;
   try{
-   const zip=recordWordPack?await SkssRecordWord.generate(recordWordPack,wordPlan,c):await SkssRecordWord.generatePublicReview(publicWordPack,wordPlan,c);
+   if(!recordWordPack)checkPreparationCopies(c.recordPreparation,Object.fromEntries(wordPlan.map(x=>[x.formId,x.qty])));const zip=recordWordPack?await SkssRecordWord.generate(recordWordPack,wordPlan,c):await SkssRecordWord.generatePublicReview(publicWordPack,wordPlan,c);
    if(!selected())return;
    const url=URL.createObjectURL(zip),a=document.createElement('a');a.href=url;a.download=(recordWordPack?'SKSS_記録簿_':'SKSS_公開用_記録簿確認版_')+total+'部.zip';a.click();setTimeout(()=>URL.revokeObjectURL(url),20000);
    msg.textContent=(recordWordPack?'Wordファイルを':'公開用Word確認版を')+total+'部出力しました。'+exclusion;
@@ -655,7 +666,36 @@ function resetBatchPreview(){
  const preview=$('preview');
  if(preview.classList.contains('batch-record-preview')){preview.classList.remove('batch-record-preview');preview.replaceChildren();}
 }
+function appendRecordPreparation(c){
+ const host=document.createElement('section'),title=document.createElement('h2'),hint=document.createElement('p');host.id='record-preparation';title.textContent='記録簿作成前の追加入力';hint.className='hint';hint.textContent='陸上・本船タンクを分けて入力。予定と確認済み実績は別に保存します。原本未確認の欄、測定値・実施日は自動入力しません。';host.append(title,hint);
+ const saved=c.recordPreparation||blankPreparation(),grid=document.createElement('div');grid.className='grid';host.append(grid);
+ const textarea=(parent,label,id,value,max)=>{const l=document.createElement('label'),x=document.createElement('textarea');l.textContent=label;x.id=id;x.maxLength=max;x.rows=3;x.value=value;l.append(x);parent.append(l);return x;};
+ textarea(grid,'陸上タンク番号（1行1番号）','prep-shore',saved.shore.join('\n'),1250);textarea(grid,'本船タンク番号（1行1番号）','prep-vessel',saved.vessel.join('\n'),1250);
+ if(c.samplePlan){const q=document.createElement('details'),h=document.createElement('summary'),p=document.createElement('p');h.textContent='依頼書の採取計画・条件';p.textContent=c.samplePlan;q.append(h,p);host.append(q);}
+ const samples=document.createElement('div'),add=document.createElement('button'),sh=document.createElement('h3');sh.textContent='見本採取の計画・確認済み実績';add.type='button';add.textContent='見本行を追加';add.id='prep-add-sample';samples.id='prep-samples';host.append(sh,samples,add);
+ const makeInput=(parent,name,label,value,max=80,choices=null)=>{const l=document.createElement('label'),x=document.createElement(choices?'select':'input');l.textContent=label;x.dataset.prepField=name;if(choices)for(const [v,t] of choices){const o=document.createElement('option');o.value=v;o.textContent=t;x.append(o);}else{x.maxLength=max;}x.value=value||'';l.append(x);parent.append(l);return x;};
+ function addRow(savedRow={}){if(samples.children.length>=30)return;const box=document.createElement('fieldset'),legend=document.createElement('legend'),plan=document.createElement('div'),details=document.createElement('details'),sum=document.createElement('summary'),act=document.createElement('div'),ackLabel=document.createElement('label'),ack=document.createElement('input'),del=document.createElement('button');legend.textContent='見本 '+(samples.children.length+1);plan.className=act.className='grid';box.className='prep-sample-row';box.append(legend,plan);
+ makeInput(plan,'side','採取対象',savedRow.side||'shore',20,[['shore','陸上タンク'],['vessel','本船タンク']]);makeInput(plan,'tank','タンク番号',savedRow.tank,40);makeInput(plan,'planMethod','予定採取方法',savedRow.planMethod);for(const [k,t]of [['planCount','予定本数'],['planBottle','予定瓶容量 mL']]){const i=makeInput(plan,k,t,savedRow[k],6);i.inputMode='numeric';}makeInput(plan,'planSeal','予定シール番号',savedRow.planSeal);
+ sum.textContent='確認済み採取実績（未確定は空欄）';details.append(sum,act);const codeLists={actualKind:[['A','U/M/L Composite'],['B','Running'],['C','All tanks volumetric composite'],['D','Spot'],['E','Zone'],['F','Line'],['G','Tap'],['H','All levels'],['I','Other']],actualSampler:[['A','底弁式シリンダー'],['B','ケージサンプラー'],['C','とっくり型スポットサンプラー'],['D','見本容器に直接採取'],['E','その他']],actualLocation:[['f','貨物容器より直接'],['g','タンク側面'],['h','循環ライン'],['i','陸ライン'],['j','マニホールド'],['o','その他']],actualContainer:[['a-1','褐色ガラス瓶'],['a-2','褐色ガラス瓶（ホウ珪酸ガラス製）'],['b-1','透明ガラス瓶'],['b-2','透明ガラス瓶（ホウ珪酸ガラス製）'],['c','ポリ瓶'],['d','ボンベ'],['e-1','金属缶（ブリキ缶）'],['e-2','金属缶（エポキシコーティング缶）']]};
+ for(const[k,t]of [['actualKind','実績 KIND（原本コード）'],['actualSizeCount','実績 SIZE & NUMBER（原本表記）'],['actualSeal','実績 SEAL NO.'],['actualSampler','実績採取器（原本コード）'],['actualLocation','実績採取箇所（本船原本欄のみ転記）'],['actualContainer','実績容器（原本コード）']]){const choices=codeLists[k]?[['','未選択'],...codeLists[k].map(([v,t])=>[v,v+'：'+t])]:null;makeInput(act,k,t,savedRow[k],80,choices);}ack.type='checkbox';ack.dataset.prepField='actualConfirmed';ack.checked=savedRow.actualConfirmed===true;ackLabel.append(ack,document.createTextNode(' この行の採取実績を原本の欄定義と照合し確認した'));details.append(ackLabel);details.open=ack.checked;box.append(details);del.type='button';del.textContent='この行を削除';del.onclick=()=>{box.remove();dirty=true;$('preview').hidden=true;$('print').disabled=true;};box.append(del);samples.append(box);}
+ for(const r of saved.samples)addRow(r);add.onclick=()=>{addRow();dirty=true;$('preview').hidden=true;$('print').disabled=true;};
+ const refBox=document.createElement('section'),refTitle=document.createElement('h3'),refHelp=document.createElement('p'),refList=document.createElement('div'),retry=document.createElement('button');refTitle.textContent='ケミカル原表参考値（実測値ではない）';retry.type='button';retry.textContent='品名から原表参考値を確認';refList.id='prep-chemical-values';refBox.append(refTitle,refHelp,retry,refList);host.append(refBox);
+ let selectedRef=null;function showRef(){refList.replaceChildren();selectedRef=null;if(c.kind!=='ケミカル'){refHelp.textContent='案件の業務区分がケミカルの場合に、品名を照合します。石油類の補正値は流用しません。'+(saved.reference?' 以前の選択参考値は保存済みですが現在の品名・区分には適用しません。':'');return;}selectedRef=window.SkssCargoReference?.findExact(c.cargo)||null;if(!selectedRef){refHelp.textContent='一致する目視済み協会Word原表値を取得できません。未照合のExcel値は補完せず、別途原表で確認してください。'+(saved.reference?' 以前の選択参考値は保存済みですが現在の品名には適用しません。':'');return;}
+ refHelp.textContent=selectedRef.name+'｜協会Word原表 No.'+selectedRef.wordNo+'（版未確認）'+(selectedRef.excelRow?'／△SG・△Vol一致のみ Excel Ver.1.1 '+selectedRef.excelRow+'行（密度定義は別）':'');for(let i=0;i<3;i++){const l=document.createElement('label'),x=document.createElement('input');x.type='checkbox';x.dataset.prepRef=String(i);x.disabled=selectedRef.values[i]===null;x.checked=!!(saved.reference?.name===selectedRef.name&&saved.reference.wordNo===selectedRef.wordNo&&JSON.stringify(saved.reference.values)===JSON.stringify(selectedRef.values)&&saved.reference.selected.includes(i));l.append(x,document.createTextNode(' '+['△SG/℃','△Vol/℃','SG 15/4℃（比重）'][i]+'：'+(selectedRef.values[i]??'未収録')+'（参考として確認）'));refList.append(l);} }
+ retry.onclick=()=>{showRef();dirty=true;};showRef();
+ const transfer=document.createElement('label'),confirm=document.createElement('input');confirm.type='checkbox';confirm.id='prep-confirm-transfer';confirm.checked=saved.transferConfirmed;transfer.append(confirm,document.createTextNode(' 原本欄とタンク・採取実績の対応を確認し、確認済み公開Word欄への転記を希望する'));host.append(transfer);
+ host.addEventListener('input',e=>{const x=e.target;if(x===confirm)return;confirm.checked=false;const k=x.dataset?.prepField;if(k&&k!=='actualConfirmed'&&(k==='side'||k==='tank'||k.startsWith('actual'))){const row=x.closest('.prep-sample-row');const ack=row?.querySelector('[data-prep-field="actualConfirmed"]');if(ack)ack.checked=false;}});
+ samples.addEventListener('click',e=>{if(e.target instanceof HTMLButtonElement)confirm.checked=false;});add.addEventListener('click',()=>{confirm.checked=false;});
+ const note=document.createElement('p');note.textContent='公開Word確認版の追加対応：S10陸上1（英数字4字）、S13本船14（3字）、S14陸7＋船9の確認済み実績（陸番号4字・船番号2字・KIND原本コード・SIZE & NUMBER短表記・SEAL NO.4字・採取器／容器の原本コード、本船採取箇所）。S17のタンク番号と陸上採取方法欄は書式または定義未確定につき保存のみ。超過・未確認・未対応欄は空欄、入力値は保存します。原本形式、化学参考値・実測値には追加転記しません。';host.append(note);
+ const saveBtn=document.createElement('button');saveBtn.type='button';saveBtn.id='prep-save';saveBtn.textContent='事前入力だけ保存';host.append(saveBtn);$('work-fields').append(host);
+ function read(){const lines=id=>$(id).value.split(/\r?\n/).map(v=>v.trim()).filter(Boolean);const p={shore:lines('prep-shore'),vessel:lines('prep-vessel'),samples:[...samples.children].map(row=>{const r={};for(const x of row.querySelectorAll('[data-prep-field]'))r[x.dataset.prepField]=x.type==='checkbox'?x.checked:x.value.trim();return r;}).filter(r=>r.tank||PREP_SAMPLE_FIELDS.slice(2).some(k=>r[k])||r.actualConfirmed),reference:null,transferConfirmed:confirm.checked};
+ const selection=[...refList.querySelectorAll('[data-prep-ref]:checked')].map(x=>Number(x.dataset.prepRef));if(selectedRef&&selection.length)p.reference={...selectedRef,selected:selection};else if(saved.reference&&!selectedRef)p.reference=saved.reference;return validatePreparation(p);}
+ host.readRecordPreparation=read;
+ saveBtn.onclick=async()=>{if(busy||!state||$('work-case').value!==c.id)return;busy=true;try{const prep=read();await save({cases:state.cases.map(x=>x.id===c.id?{...x,recordPreparation:prep}:x)});if(current==='record'&&$('work-case').value===c.id){clean();workFields();say('事前入力を保存しました。');}}catch(e){say(e.message||'事前入力を保存できません。');}finally{busy=false;}};
+}
+function checkPreparationCopies(prep,qty){if(!prep?.transferConfirmed)return;const required={'S-10-05':prep.shore.length,'S-13-03':Math.ceil(prep.vessel.length/14),'S-14-05':Math.max(Math.ceil(prep.samples.filter(x=>x.side==='shore'&&x.actualConfirmed).length/7),Math.ceil(prep.samples.filter(x=>x.side==='vessel'&&x.actualConfirmed).length/9))};for(const [code,n]of Object.entries(required))if(Object.hasOwn(qty,code)&&qty[code]<n)throw Error(code+' は事前入力を切り捨てないため '+n+'部以上必要です。');}
 function renderBatchRecordFields(c,saved){
+ if(c)appendRecordPreparation(c);
  const heading=document.createElement('h2'), instructions=document.createElement('p');heading.textContent='記録簿の様式・部数';$('work-fields').append(heading);
  instructions.textContent=c?'様式にチェックを入れ、部数を指定してください。現場確認欄は空欄です。':'14様式を確認できます。上で対象案件を選ぶか、新規案件を登録すると選択できます。';
  $('work-fields').append(instructions);
@@ -684,6 +724,7 @@ function drawBatchRecordOutput(c,d){
  const plan=getSavedBatchRecordPlan(c,d);
  const summary=document.createElement('p');summary.className='batch-summary';const original=plan.reduce((sum,{formId,qty})=>sum+(batchForms[formId].pages??0)*qty,0);
  summary.textContent=sharedGuest?'ブラウザー印刷は1部につき下書き1頁。Word確認版は様式により元形式・ページ数と異なります。':'原本のページ数（照合済み分）：'+original+'ページ'+(plan.some(({formId})=>batchForms[formId].pages===null)?'（S-12-05を除く）':'')+'。ブラウザー印刷は1部につき下書き1ページです。';preview.append(summary);
+ if(c.recordPreparation){const panel=document.createElement('section'),heading=document.createElement('h3'),p=document.createElement('p');panel.className='batch-word-controls';heading.textContent='事前入力の保存内容（原本転記の確認）';const r=c.recordPreparation;p.textContent='陸上 '+r.shore.length+'件／本船 '+r.vessel.length+'件／見本 '+r.samples.length+'行（確認済み実績 '+r.samples.filter(x=>x.actualConfirmed).length+'行）／参考係数 '+(r.reference?.selected.length||0)+'項目。'+(r.transferConfirmed?'対応・実績確認済み。公開確認版の短値・確認欄のみ転記します。':'追加転記は未承認です。');panel.append(heading,p);preview.append(panel);}
  const items=[['案件番号',c.number],['案件名',c.title],['業務区分',c.kind==='未選択'?'':c.kind],['依頼者',c.client],['船名',c.vessel],['貨物',c.cargo],['積地',c.loadPort],['揚地',c.dischargePlace],['予定日（依頼書）',c.plannedDate],['予定数量（依頼書）',c.plannedQuantity],['施検日（現場記入）',''],['記録・測定値（現場記入）','']];
  for(const code of recordOrder){
   const {title}=batchForms[code];
@@ -707,11 +748,11 @@ async function saveBatchRecord(c,form){
   qty[code]=Number(value);
  }
  if(!Object.keys(qty).length)throw Error('作成する様式を選んでください。');
- const k=subKey('record',batchRecordMode), d={body:'',recordType:batchRecordMode,qty};
+ const prep=$('record-preparation')?.readRecordPreparation?.()||c.recordPreparation||blankPreparation();checkPreparationCopies(prep,qty);const k=subKey('record',batchRecordMode), d={body:'',recordType:batchRecordMode,qty};
  validateOutput(k,d);
- await save({cases:state.cases.map(x=>x.id===c.id?{...x,outputs:{...x.outputs,[k]:d}}:x)});
+ await save({cases:state.cases.map(x=>x.id===c.id?{...x,recordPreparation:prep,outputs:{...x.outputs,[k]:d}}:x)});
  if(current==='record'&&recordMode===batchRecordMode&&$('work-case').value===c.id){
-  clean();drawBatchRecordOutput(c,d);say('一括作成の下書きをこのブラウザーに保存しました。');
+  clean();drawBatchRecordOutput(state.cases.find(x=>x.id===c.id)||c,d);say('一括作成の下書きをこのブラウザーに保存しました。');
  }
 }
 function workFields(){resetBatchPreview();$('label-print').replaceChildren();$('label-print').hidden=true;const c=state.cases.find(x=>x.id===$('work-case').value);$('preview').hidden=true;$('print').disabled=true;$('work-form').hidden=!c&&current!=='record';$('work-submit').disabled=!c;$('work-submit').textContent=current==='record'&&recordMode===batchRecordMode?'選んだ記録簿を保存・プレビュー':'保存してプレビュー';$('record-picker').hidden=current!=='record'||!c;$('work-fields').replaceChildren();$('work-selected').hidden=!c;$('work-selected').textContent=c?c.number+' ｜ '+c.title:'';$('work-case-help').textContent=!state.cases.length?'このブラウザーに案件がありません。「新規案件を登録」から作成できます。':(!c?'プルダウンから対象案件を選んでください。':'');if(!c){if(current==='record')renderBatchRecordFields(null,null);return;}

@@ -37,6 +37,7 @@
   const result=make('p',hits.length?hits.length+'件（最大40件表示）':'目視済みの品名はありません。未確認・未収録を含みます。');result.setAttribute('role','status');out.append(result);
   const cards=make('div');cards.className='public-cargo-grid';for(const row of hits.slice(0,40)){const n=row[0],button=make('button');button.type='button';button.className='public-cargo-card';button.dataset.cargoName=n;button.append(make('strong',n),make('span','詳細を見る ›'));button.setAttribute('aria-label',n+'の詳細を見る');button.addEventListener('click',()=>showCard(row,out));cards.append(button);}out.append(cards);
  }
+ window.SkssCargoReference=Object.freeze({findExact(name){if(!rows||!live())return null;const q=normalize(name),hits=rows.filter(([n])=>normalize(n)===q||normalize(aliases[normalize(n)]||'')===q);if(hits.length!==1||!q)return null;const [n,v,src,x]=hits[0];return {name:n,values:v.slice(),wordNo:src[0],excelRow:x};}});
  $('query').addEventListener('input',search);$('retry').addEventListener('click',()=>void load());
  new MutationObserver(()=>{if(live())void load();else clear();}).observe(desk,{attributes:true,attributeFilter:['hidden']});window.addEventListener('pagehide',clear);clear();if(live())void load();
 })();
