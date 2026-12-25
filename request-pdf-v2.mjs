@@ -13,7 +13,7 @@ function cancel() {
   currentTask = undefined;
 }
 function clearExtraction() { extracted.value = ''; review.hidden = true; }
-form.addEventListener('reset', () => { cancel(); clearExtraction(); message.textContent = ''; });
+form.addEventListener('reset', () => { cancel(); clearExtraction(); delete preview.dataset.reviewOcr; message.textContent = ''; });
 append.addEventListener('click', () => {
   if (review.hidden || !extracted.value.trim()) return;
   const combined = preview.value + (preview.value ? '\n\n' : '') + extracted.value;
@@ -22,6 +22,7 @@ append.addEventListener('click', () => {
     return;
   }
   preview.value = combined;
+  if(extracted.dataset.reviewOcr==='1')preview.dataset.reviewOcr='1';
   clearExtraction();
   message.textContent = '確認欄に追記しました。案件の入力欄は変更していません。';
   preview.focus();
@@ -49,12 +50,14 @@ function lines(items) {
 document.getElementById('request-pdf-fill').addEventListener('click', () => {
   if (review.hidden || !extracted.value.trim()) return;
   // The existing intake handler is synchronous; do not alter its parsing rules.
-  const previous = preview.value;
+  const previous = preview.value, previousOcr=preview.dataset.reviewOcr;
   try {
     preview.value = extracted.value;
+    if(extracted.dataset.reviewOcr==='1')preview.dataset.reviewOcr='1';else delete preview.dataset.reviewOcr;
     document.getElementById('read-request').click();
   } finally {
     preview.value = previous;
+    if(previousOcr==='1')preview.dataset.reviewOcr='1';else delete preview.dataset.reviewOcr;
   }
 });
 input.addEventListener('change', async () => {

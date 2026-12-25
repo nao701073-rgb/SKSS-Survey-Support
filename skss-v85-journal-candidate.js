@@ -928,6 +928,7 @@ $('read-request').onclick=()=>{
  if(!state)return;
  const rules={number:/^(受注番号|案件番号|request no\.?|application no\.?)$/i,client:/^(依頼者|applicant)$/i,vessel:/^(本船|船名|船舶名|re|vessel(?: name)?)$/i,cargo:/^(貨物|貨物名|品名|商品名|cargo(?: name)?)$/i,loadPort:/^(積地|積み地|積港|loading at\/on|loading port|port of loading)$/i,dischargePlace:/^(揚地|揚港|検査場所|揚地・施検場所|discharging at\/on|discharging port|port of discharge)$/i,plannedDate:/^(揚荷予定|施検予定|予定日|planned date)$/i,plannedQuantity:/^(依頼数量・単位|依頼数量|予定数量|数量|cargo quantity|quantity)$/i};
  const pending=Object.create(null), duplicates=new Set(), check=new Set();
+ const fromOcr=$('request-text').dataset.reviewOcr==='1';
  const manual=[];const manualCandidate=(label,value,reason)=>{if(manual.some(x=>x.label===label&&x.value===value))return;if(manual.length<12)manual.push({label,value:value.length<=160?value:"（長い原文は確認欄を参照）",reason});};
  const normalizeKey=k=>k.trim().replace(/\s*\/\s*/g,'/').replace(/(?<=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]) +(?=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])/gu,'');
  const margin=v=>v.replace(/\s{4,}[iI1l!|¦│]$/u,'').trim();
@@ -949,10 +950,11 @@ $('read-request').onclick=()=>{
  const add=(k,v)=>{
   if(k==='plannedDate'&&!dateCandidate(v.normalize('NFKC'))){check.add('揚荷予定');return;}
   if(['vessel','client','cargo','loadPort','dischargePlace'].includes(k))v=noise(v);
+  if(k==='loadPort'||k==='dischargePlace')v=v.replace(/^[:;]\s+/u,'');
   // Scanner margin noise after a complete company suffix, not a digit in a name.
   if(k==='client')v=v.replace(/((?:\bCo\.,?\s+Ltd\.|\bLtd\.|\bInc\.))\s{2,}1$/i,'$1');
   // OCR punctuation or a detached final mark is not a confirmed name. Preserve the original as review-only.
-  if(k==='client'&&(/[,.;]{2,}/u.test(v)||/[.,]\s+[A-Za-z0-9]$/u.test(v))){check.add('依頼者（候補文字の記号・末尾）');manualCandidate('依頼者',v,'原文で誤読を訂正して手入力。自動転記しません');return;}
+  if(k==='client'&&(/[,.;]{2,}/u.test(v.replace(/\bCo\.,\s*Ltd\.(?=$|\s)/giu,'Co Ltd'))||/[.,]\s+[A-Za-z0-9]$/u.test(v))){check.add('依頼者（候補文字の記号・末尾）');manualCandidate('依頼者',v,'原文で誤読を訂正して手入力。自動転記しません');return;}
   if(k==='vessel'&&/(?:\s+[^\p{L}\p{N}\s]+|\s+[A-Za-z])$/u.test(v)){check.add('船名（候補文字の末尾）');manualCandidate('船名',v,'原文で誤読を訂正して手入力。自動転記しません');return;}
 
   if(k==='loadPort'&&/[A-Za-z][「」]|[「」][A-Za-z]/u.test(v)){check.add('積地');return;}
@@ -962,6 +964,11 @@ $('read-request').onclick=()=>{
  };
  const discharge=v=>{
   const p=v.match(/^(.+?)\s+\/\s+(?=(?:(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+\d{1,2}\b|\d{1,2}月\s*\d{1,2}日))/i);
+  // A mixed place/date OCR line has uncertain boundaries even when a date looks valid.
+  if(fromOcr){
+   const split=v.match(/^(.+?)\s+\/\s+((?:(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\b|\d{1,4}(?:[-/.]|月)).*)$/i);
+   if(split){check.add('揚地・施検場所と予定日（OCR複合欄）');manualCandidate('揚地・施検場所',split[1],'OCR複合欄の原文を確認して手入力。自動転記しません');manualCandidate('予定日',split[2],'OCR複合欄の日付・意味を原本確認して手入力。自動転記しません');return;}
+  }
   add('dischargePlace',p?p[1]:v);
   if(p){
    const suffix=margin(v.slice(p[0].length));
@@ -974,7 +981,7 @@ $('read-request').onclick=()=>{
  const qtyCandidate=raw=>{
   const q=margin(raw).replace(/^[′'‘’]\s*(?=[約~\d])/u,'');
   const m=q.match(qty);
-  if(!m||/^\d{1,3}\.\d{3}$/.test(m[2])){check.add('依頼数量・単位');return;}
+  if(!m||/^\d{1,3}\.\d{3}$/.test(m[2])){check.add('依頼数量・単位');if(fromOcr)manualCandidate('依頼数量・単位',raw,'原表の数値・単位を確認して手入力。自動転記しません');return;}
   add('plannedQuantity',(m[1]||'').trim()+m[2].replace(/,\s+/g,',')+' '+m[3].toUpperCase().replace(/^KG$/,'kg'));
  };
  const combined=v=>{
