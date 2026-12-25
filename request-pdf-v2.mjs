@@ -73,7 +73,7 @@ input.addEventListener('change', async () => {
     const pdfjs = await import('./vendor/pdfjs/pdf.min.mjs');
     if (run !== generation) return;
     pdfjs.GlobalWorkerOptions.workerSrc = new URL('./vendor/pdfjs/pdf.worker.min.mjs', import.meta.url).href;
-    task = currentTask = pdfjs.getDocument({data:bytes,isEvalSupported:false,useWasm:false,
+    task = currentTask = pdfjs.getDocument({data:bytes,isEvalSupported:false,useWasm:false,cMapUrl: new URL('./vendor/pdfjs/cmaps/', import.meta.url).href,cMapPacked:true,
        useWorkerFetch:false,disableFontFace:true,useSystemFonts:false,
        enableXfa:false,stopAtErrors:true});
     const result = await Promise.race([(async () => {

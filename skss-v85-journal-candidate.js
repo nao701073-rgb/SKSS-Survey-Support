@@ -951,7 +951,13 @@ $('read-request').onclick=()=>{
   if(['vessel','client','cargo','loadPort','dischargePlace'].includes(k))v=noise(v);
   // Scanner margin noise after a complete company suffix, not a digit in a name.
   if(k==='client')v=v.replace(/((?:\bCo\.,?\s+Ltd\.|\bLtd\.|\bInc\.))\s{2,}1$/i,'$1');
+  // OCR punctuation or a detached final mark is not a confirmed name. Preserve the original as review-only.
+  if(k==='client'&&(/[,.;]{2,}/u.test(v)||/[.,]\s+[A-Za-z0-9]$/u.test(v))){check.add('依頼者（候補文字の記号・末尾）');manualCandidate('依頼者',v,'原文で誤読を訂正して手入力。自動転記しません');return;}
+  if(k==='vessel'&&/(?:\s+[^\p{L}\p{N}\s]+|\s+[A-Za-z])$/u.test(v)){check.add('船名（候補文字の末尾）');manualCandidate('船名',v,'原文で誤読を訂正して手入力。自動転記しません');return;}
+
   if(k==='loadPort'&&/[A-Za-z][「」]|[「」][A-Za-z]/u.test(v)){check.add('積地');return;}
+  if((k==='loadPort'||k==='dischargePlace')&&/\d[^\p{L}\p{N}\s/.,()\-]/u.test(v)){const label=k==='loadPort'?'積地':'揚地・施検場所';check.add(label+'（候補文字の記号）');manualCandidate(label,v,'原文の数字・記号を確認して手入力。自動転記しません');return;}
+
   if(pending[k]&&pending[k]!==v)duplicates.add(k);else if(v)pending[k]=v;
  };
  const discharge=v=>{

@@ -41,7 +41,7 @@ async function runOCR(scope='full'){
  const race=p=>Promise.race([p,deadline]);
  try {
   const lib=await import(new URL('pdf.min.mjs',base));lib.GlobalWorkerOptions.workerSrc=new URL('pdf.worker.min.mjs',base).href;
-  const loading=lib.getDocument({data:await race(f.arrayBuffer()),isEvalSupported:false,useWasm:false,disableFontFace:true,enableXfa:false,maxImageSize:16000000,stopAtErrors:true});loading.promise.then(x=>{if(timedOut)x.destroy();}).catch(()=>{});pdf=await race(loading.promise);
+  const loading=lib.getDocument({data:await race(f.arrayBuffer()),isEvalSupported:false,useWasm:false,cMapUrl:new URL('../vendor/pdfjs/cmaps/',import.meta.url).href,cMapPacked:true,disableFontFace:true,enableXfa:false,maxImageSize:16000000,stopAtErrors:true});loading.promise.then(x=>{if(timedOut)x.destroy();}).catch(()=>{});pdf=await race(loading.promise);
   if(scope==='full'&&pdf.numPages>3){status.textContent='全頁OCRは3ページまでです。1頁目上部だけをOCRすることもできます。';return;}
   const pageLimit=partial?1:pdf.numPages;
   phase='OCRエンジン準備';status.textContent=region+' '+phase+'中…';const creating=globalThis.Tesseract.createWorker(isPreset||by('request-scan-lang')?.value==='eng'?'eng':'jpn+eng',1,{workerPath:new URL('worker.min.js',base).href,corePath:new URL('tesseract-core-lstm.js',base).href,langPath:new URL('lang/',base).href,workerBlobURL:false,cacheMethod:'none'});creating.then(w=>{if(timedOut)w.terminate();}).catch(()=>{});worker=await race(creating);
