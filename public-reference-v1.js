@@ -22,13 +22,43 @@
    const d=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(ab));if(d.format!=='skss-public-reference-v1'||d.sourceEdition!=='v86-derived'||d.gomoPairs!==4559||d.rows?.length!==333||d.unit?.rows?.length!==5)throw Error('資料構成不一致');
    let g=0,i=0,lines=0;for(const row of d.rows){if(row.length!==6||!['GOMO','IMO'].includes(row[0])||!row.every(t=>typeof t==='string'&&t.trim()))throw Error('資料行構成不一致');const en=row[4].split(/\r?\n/).filter(t=>t.trim()).length,ja=row[5].split(/\r?\n/).filter(t=>t.trim()).length;if(en!==ja)throw Error('対訳行不一致');if(row[0]==='GOMO'){g++;lines+=en;}else i++;}
    if(g!==329||i!==4||lines!==4559||!d.unit.rows.every(r=>r.length===2&&typeof r[0]==='string'&&/^\d+(?:\.\d+)?$/.test(r[1])))throw Error('件数不一致');
-   if(id!==epoch||!live())return;data=d;status('公開用 GOMO 329件（4,559対）・IMO 4件・支給原表単位換算5項目 読込済み');drawUnit();search();
+   if(id!==epoch||!live())return;data=d;status('公開用 GOMO 329件（4,559対）・IMO 4件・支給原表単位換算14方向 読込済み');drawUnit();search();
   }catch(e){if(id===epoch&&live()){$('retry').hidden=false;status('規格を読み込めませんでした。再取得してください。 '+e.message);}}
   finally{if(id===epoch)ctrl=null;}
  }
  function drawUnit(){
-  const out=$('unit');out.replaceChildren();if(!data||!live())return;const d=data.unit;out.append(make('h3','支給原表の公開用参照値（登録不要）'));
-  const dl=document.createElement('dl');for(const [label,val] of d.rows)dl.append(make('dt',label),make('dd',val));out.append(dl,make('p','出典：'+d.source),make('small','体積の換算係数は同じ温度での換算に限ります。個人用原表を登録済みの場合はそちらを優先して確認してください。'));
+  const out=$('unit');out.replaceChildren();if(!data||!live())return;const d=data.unit;
+  const units={'lb':'ポンド（lb）','kg':'キログラム（kg）','US gal':'米ガロン（US gal）','Imp gal':'英ガロン（Imp gal）','L':'リットル（L）','bbl':'石油バレル（bbl）'};
+  const dim=u=>['lb','kg'].includes(u)?'mass':'volume';
+  const allowed=['lb → kg','US gal → L','Imp gal → L','bbl → US gal','bbl → L'];
+  if(d.rows.length!==5||new Set(d.rows.map(x=>x[0])).size!==5||!d.rows.every(x=>allowed.includes(x[0])))throw Error('単位換算の出典形式不一致');
+  // Additional directions independently read from the very same supplied Table 1, printed page 4.
+  // Keep the prior five pinned source values; use printed direct values, never rounded reciprocals.
+  const extra=[['kg → lb','2.20462'],['US gal → Imp gal','0.832674'],['US gal → bbl','0.0238095'],['bbl → Imp gal','34.9723'],['Imp gal → US gal','1.20095'],['Imp gal → bbl','0.0285941'],['L → Imp gal','0.219969'],['L → US gal','0.264172'],['L → bbl','0.00628981']];
+  const entries=[...d.rows,...extra],direct=new Map(entries);
+  if(direct.size!==14)throw Error('換算方向の照合不一致');
+  const form=make('div',''),result=make('section','');result.id='public-unit-result';result.setAttribute('aria-live','polite');
+  const ctl=(tag,id,label)=>{const e=make(tag,'');e.id='public-unit-'+id;const l=make('label',label);l.append(e);form.append(l);return e;};
+  const qty=ctl('input','qty','数量');qty.type='text';qty.inputMode='decimal';qty.maxLength=24;qty.placeholder='例：100';
+  const from=ctl('select','from','元単位'),to=ctl('select','to','換算先');
+  const fill=(c,keys)=>{const op=make('option','選択してください');op.value='';c.replaceChildren(op);for(const k of keys){const o=make('option',units[k]);o.value=k;c.append(o);}};
+  fill(from,Object.keys(units));fill(to,[]);
+  const key=(a,b)=>a+' → '+b;
+  const fraction=s=>{const [i,f='']=s.split('.');return [BigInt(i+f),10n**BigInt(f.length)];};
+  // Exact decimal arithmetic before final display. Half-up; no invented source factors.
+  function display(n,d){if(n===0n)return '0';let exp=0,A=n,B=d;while(A<B){A*=10n;exp--;}while(A>=B*10n){B*=10n;exp++;}let places=5-exp,N=n,D=d;if(places>=0)N*=10n**BigInt(places);else D*=10n**BigInt(-places);let q=N/D;if((N%D)*2n>=D)q++;let text=q.toString();if(places<0)return text+'0'.repeat(-places);if(places===0)return text;text=text.padStart(places+1,'0');return (text.slice(0,-places)+'.'+text.slice(-places)).replace(/0+$/,'').replace(/\.$/,'');}
+  function calculate(){result.replaceChildren();const a=from.value,b=to.value,raw=qty.value.normalize('NFKC').trim();if(!a||!b||!raw)return;
+   if(!Object.hasOwn(units,a)||!Object.hasOwn(units,b)||a===b||dim(a)!==dim(b)){result.append(make('p','同じ種類の異なる単位を選択してください。'));return;}
+   if(!/^(?:\d{1,12}(?:\.\d{1,9})?|\.\d{1,9})$/.test(raw)){result.append(make('p','0以上の数値を入力してください。小数9桁、整数12桁まで。'));return;}
+   const coeff=direct.get(key(a,b));if(!coeff){result.append(make('p','支給原表に対応する直接換算係数がありません。'));return;}
+   const [n,den]=fraction(coeff),[v,w]=fraction(raw.startsWith('.')?'0'+raw:raw);
+   const title=make('h3',display(v*n,w*den)+' '+units[b]);result.append(title);
+   result.append(make('p','原表係数：'+coeff+' ｜ '+key(a,b)+(a==='bbl'&&b==='US gal'?'（原表脚注：定義上の完全一致）':'')),make('p','出典：本人支給 '+d.source+'（1982刊）'),make('small','表示は最大6有効数字・四捨五入（入力値の測定精度を保証しません）。体積は同温度での換算のみ。'));
+  }
+  from.addEventListener('change',()=>{fill(to,Object.keys(units).filter(u=>u!==from.value&&from.value&&dim(u)===dim(from.value)));calculate();});
+  to.addEventListener('change',calculate);qty.addEventListener('input',calculate);
+  form.className='grid';out.append(form,result);
+  const reference=make('details','');reference.append(make('summary','支給原表の14方向換算係数'));const dl=document.createElement('dl');for(const [label,val] of entries)dl.append(make('dt',label),make('dd',val));reference.append(dl,make('p','出典：'+d.source));out.append(reference,make('small','質量と体積の異次元換算や密度補正は行いません。個人用原表がある場合はそちらを優先してください。'));
  }
  function search(){
   const out=$('results');out.replaceChildren();if(!data||!live())return;const q=$('search').value.normalize('NFKC').trim().toLowerCase(),kind=$('kind').value;

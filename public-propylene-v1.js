@@ -18,12 +18,14 @@
   const d=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(ab));if(d.format!=='skss-public-propylene-sg520-v1'||d.sg!=='0.520'||!Array.isArray(d.rows)||d.rows.length!==16199)throw Error('数表形式不一致');
   const m=new Map();for(const row of d.rows){if(!Array.isArray(row)||row.length!==5)throw Error('行形式不一致');const [p,t,value,frame,page]=row;if(typeof p!=='string'||typeof t!=='string'||typeof value!=='string'||!/^\d{1,2}\.\d$/.test(p)||!/^\d{1,2}\.[05]$/.test(t)||!/^\d{1,3}\.\d{4}$/.test(value)||Number(value)<=0)throw Error('値形式不一致');const pp=fixed(p,1),tt=fixed(t,1)/5;if(pp<0||pp>199||!Number.isInteger(tt)||tt<0||tt>80||frame!==Math.floor(tt/9)*4+Math.floor(pp/50)+1||page!==frame+2)throw Error('出典・条件不一致');const k=makeKey(pp,tt);if(m.has(k)||k==='171:7')throw Error('重複・保留条件混入');m.set(k,row);}
   for(let p=0;p<200;p++)for(let t=0;t<81;t++)if((p!==171||t!==7)&&!m.has(makeKey(p,t)))throw Error('条件欠落');
-  if(id!==epoch||!live())return;index=m;status('SG .520｜36頁・16,199件照合済み（疑義1件除外）');$('search').disabled=false;
+  if(id!==epoch||!live())return;index=m;status('SG .520｜36頁・16,199件照合済み（疑義1件除外）');$('search').disabled=false;lookup();
  }catch(e){if(id===epoch&&live()){$('retry').hidden=false;status('数表を読み込めませんでした。 '+e.message);}}
  finally{if(id===epoch)controller=null;}}
  $('retry').addEventListener('click',()=>void load());
- $('form').addEventListener('input',()=>{$('result').replaceChildren();});
- $('form').addEventListener('submit',e=>{e.preventDefault();const out=$('result');out.replaceChildren();if(!live()||!index)return;
+ $('form').addEventListener('input',lookup);
+ $('form').addEventListener('submit',e=>{e.preventDefault();lookup();});
+ function lookup(){const out=$('result');out.replaceChildren();if(!live()||!index)return;
+  if(['sg','pressure','temperature'].some(k=>!$(k).value.trim())){out.textContent='SG・ゲージ圧・観測温度をすべて入力してください。';return;}
   if(!$('ack').checked){out.textContent='原表・条件・単位の確認欄を選んでください。';return;}
   const sg=fixed($('sg').value,3),p=fixed($('pressure').value,1),t10=fixed($('temperature').value,1);
   if(sg!==520||p===null||p<0||p>199||t10===null||t10<0||t10>400||t10%5){out.textContent='完全一致の照合済み条件はありません。SG .520、ゲージ圧0.0～19.9（0.1刻み）、観測温度0.0～40.0（0.5刻み）の3条件を確認してください。補間しません。';return;}
@@ -31,6 +33,6 @@
   const add=(tag,text,host=out)=>{const x=document.createElement(tag);x.textContent=text;host.append(x);return x;};add('h3','プロピレン 気相換算係数');const dl=add('dl','');
   for(const [k,v] of [['液体SG 15/4℃','0.520'],['ゲージ圧 kg/cm²',row[0]],['観測温度 ℃',row[1]],['換算係数 kg in air/kL',row[2]]]){add('dt',k,dl);add('dd',v,dl);}
   add('p','出典：CONVERSION TABLE PROPYLENE GAS｜KENTEI SHIN NIPPON SHA｜冊子 '+row[4]+'頁（画像 '+row[3]+'、版未確認）');add('small','原表の完全一致参照のみ。計算、補間、現行適用・運用可否の判断は行いません。');
- });
+ }
  new MutationObserver(()=>{if(live())void load();else clear();}).observe(desk,{attributes:true,attributeFilter:['hidden']});window.addEventListener('pagehide',clear);clear();if(live())void load();
 })();
