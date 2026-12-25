@@ -18,10 +18,6 @@
    if(!authenticated()||active!==key||before!==state||busy)return;
    let target;
    if(o?.format==='skss-private-initial-set-v1'){
-    if(vault.v===1&&typeof o.references==='string'&&new TextEncoder().encode(o.references).length>2000000){
-     $id('backup').closest('details').open=true;$id('capacity-mode').scrollIntoView();
-     inform('初回セットです。先に暗号化バックアップの照合と容量拡張を行ってから、このファイルをもう一度選択してください。');return;
-    }
     const wrap=$id('skss-initial-set');if(!wrap)throw Error('初回セットの登録欄がありません。');
     if(current!=='home'&&!page('home'))return;wrap.open=true;target=wrap.querySelector('input[type=file]');
    }else if(o?.format==='skss-private-exact-numeric-v1'){

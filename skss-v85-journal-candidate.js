@@ -767,7 +767,7 @@ backupVerifyInput.onchange=async()=>{
   migrationProof={raw,sha,expires:Date.now()+migrationProofMs};
   migrationProofTimer=setTimeout(()=>invalidateMigrationProof('バックアップ照合は5分で失効しました。もう一度ファイルを選択してください。'),migrationProofMs);
   backupVerifyStatus.textContent='現在の暗号化保存とSHA・復号が一致しました。5分以内に他のSKSSタブを閉じたことを確認して容量拡張を選択してください。';
- }catch(e){if(key===active&&request===proofRequest)backupVerifyStatus.textContent='バックアップを確認できませんでした。'+e.message;}
+ }catch(e){window.dispatchEvent(new CustomEvent('skss-capacity-transition',{detail:{ok:false}}));if(key===active&&request===proofRequest)backupVerifyStatus.textContent='バックアップを確認できませんでした。'+e.message;}
  finally{busy=false;backupVerifyInput.disabled=false;refreshMigrationButton();}
 };
 // Authenticated diagnostics and archived-conflict exports. No deletion/GC or inline restore.
@@ -859,11 +859,11 @@ function renderCapacityMode(){
 }
 capacityButton.onclick=async()=>{
  if(!state||!key||busy||vault.v!==1||!migrationProofEligible())return;
- if(!window.confirm('容量拡張は任意です。キャンセルしても従来版互換のまま使用できます。\n実行前に他のSKSSタブを全て閉じてください。\n旧版の復旧用暗号化バックアップを端末内に完全保全してから移行します。旧版へ自動で戻すことはできません。\nブラウザーの全データを消去すると端末内の保全も失われるため、先に暗号化バックアップを別の場所に保存・確認してください。\nChrome・iPhone実機は未確認です。\n容量拡張を実行しますか？'))return;
- busy=true;capacityButton.disabled=true;
- try{if(!migrationProofEligible()||await bytesHash(enc.encode(seen))!==migrationProof.sha||await journalHead())throw Error('バックアップ照合が失効しました。最新ファイルを確認してください。');const pack=state.referencePack??{format:'skss-reference-pack/1',cargo:[],references:[]};await save({referencePack:pack},migrationConsent);say('容量を拡張しました。移行前の旧版復旧用バックアップを保全しています。');}
+ if(!window.confirm('容量拡張は任意です。キャンセルしても従来版互換のまま使用できます。\n実行前に他のSKSSタブを全て閉じてください。\n旧版の復旧用暗号化バックアップを端末内に完全保全してから移行します。旧版へ自動で戻すことはできません。\nブラウザーの全データを消去すると端末内の保全も失われるため、先に暗号化バックアップを別の場所に保存・確認してください。\nChrome・iPhone実機は未確認です。\n容量拡張を実行しますか？')){window.dispatchEvent(new CustomEvent('skss-capacity-transition',{detail:{ok:false}}));return;}
+ const old=seen;let migrationSucceeded=false;busy=true;capacityButton.disabled=true;
+ try{if(!migrationProofEligible()||await bytesHash(enc.encode(seen))!==migrationProof.sha||await journalHead())throw Error('バックアップ照合が失効しました。最新ファイルを確認してください。');const pack=state.referencePack??{format:'skss-reference-pack/1',cargo:[],references:[]};await save({referencePack:pack},migrationConsent);migrationSucceeded=true;say('容量を拡張しました。移行前の旧版復旧用バックアップを保全しています。');}
  catch(e){say('容量拡張を完了できませんでした。'+e.message);}
- finally{busy=false;refreshMigrationButton();}
+ finally{busy=false;refreshMigrationButton();window.dispatchEvent(new CustomEvent('skss-capacity-transition',{detail:{ok:migrationSucceeded,old}}));}
 };
 const recoveryButton=document.createElement('button');
 recoveryButton.type='button';recoveryButton.id='legacy-recovery-backup';

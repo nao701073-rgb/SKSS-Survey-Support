@@ -13,6 +13,28 @@
   const mergedBodies=await mergeReferenceBodies(prior.referenceBodies||[],p.referenceBodies);
   return validateReferencePack({format:p.format,tankSource:prior.tankSource||p.tankSource,tankPages:{...p.tankPages,...prior.tankPages},tankChart:mergeTankChart(prior.tankChart,p.tankChart),cargoDetail:{...prior.cargoDetail,...p.cargoDetail},cargoProfiles:{...prior.cargoProfiles,...p.cargoProfiles},cargoImdg:{...prior.cargoImdg,...p.cargoImdg},cargoIbc:{...prior.cargoIbc,...p.cargoIbc},imdgLocal:{...prior.imdgLocal,...p.imdgLocal},cargo:mergeCargoRows(prior.cargo,p.cargo),references:unique(prior.references,p.references),referenceOriginals:unique(prior.referenceOriginals||[],p.referenceOriginals),referenceBodies:mergedBodies,referenceParallel:mergeReferenceParallel(prior.referenceParallel||[],p.referenceParallel),tank8Matrix:mergeTank8Matrix(prior.tank8Matrix,p.tank8Matrix),apiTranslations:mergeReferenceParallel(prior.apiTranslations||[],p.apiTranslations),referenceSourceLinks:mergeReferenceParallel(prior.referenceSourceLinks||[],p.referenceSourceLinks)});
  };
+ let held=null,holdTimer=null,holdEpoch=0;
+ const drop=(message='')=>{holdEpoch++;const had=!!held;held=null;clearTimeout(holdTimer);holdTimer=null;if(had&&message)msg.textContent=message;};
+ const hold=f=>{
+  drop();held={file:f,active:key,uid:vault.uid,salt:vault.s,raw:seen,expiry:Date.now()+300000};
+  holdTimer=setTimeout(()=>drop('保留した初回セットは期限切れです。必要な場合はもう一度選択してください。'),300000);
+  document.getElementById('backup').closest('details').open=true;
+  document.getElementById('capacity-mode').scrollIntoView({block:'start'});
+  document.getElementById('backup').focus({preventScroll:true});
+ };
+ document.addEventListener('change',e=>{if(e.target instanceof HTMLInputElement&&e.target.type==='file'&&e.target.id!=='capacity-backup-verify')drop();},true);
+ document.getElementById('lock').addEventListener('click',()=>drop(),true);
+ window.addEventListener('pagehide',()=>drop());
+ window.addEventListener('storage',()=>drop('別タブの変更があったため初回セットの保留を終了しました。'));
+ window.addEventListener('skss-capacity-transition',async e=>{
+  if(!held)return;
+  const h=held;drop();const epoch=holdEpoch;if(!e.detail?.ok){msg.textContent='容量拡張が完了しなかったため保留を終了しました。';return;}
+  if(Date.now()>=h.expiry||key!==h.active||vault?.v!==2||vault.uid!==h.uid||vault.s!==h.salt||e.detail.old!==h.raw||localStorage.getItem(slot)!==seen||busy||!state?.legacyRecovery)return;
+  try{
+   if(await bytesHash(enc.encode(h.raw))!==state.legacyRecovery||epoch!==holdEpoch||Date.now()>=h.expiry||key!==h.active||localStorage.getItem(slot)!==seen||busy)return;
+   const dt=new DataTransfer();dt.items.add(h.file);input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));box.open=true;box.scrollIntoView({block:'start'});
+  }catch{msg.textContent='保留ファイルを続けて登録できませんでした。もう一度選択してください。';}
+ });
  input.onchange=async()=>{
   const f=input.files?.[0],active=key,priorState=state,priorSeen=seen;
   if(!f||busy||!active||!state)return;
@@ -29,7 +51,13 @@
     const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');
     if(hash!==item.sha256)throw Error('初回セットのファイル照合に失敗しました。登録せず中止しました。');
    }
-   if(enc.encode(x.references).length>(vault.v===2?refMax:2000000))throw Error(vault.v===1?'現在の既存保存は従来容量です。ホームの暗号化バックアップを保存し、同じファイルを照合して容量拡張を明示的に選択した後、この初回セットをもう一度選択してください。既存データは変更していません。':'参考資料パックが大きすぎます（4,500,000バイトまで）。');
+   if(enc.encode(x.references).length>(vault.v===2?refMax:2000000)){
+    if(vault.v===1&&enc.encode(x.references).length<=refMax&&!sharedGuest){
+     if(!sameSession())throw Error('ログイン状態が変わりました。');
+     hold(f);msg.textContent='初回セットを5分間保留しました。暗号化バックアップを保存し、同じファイルを照合して容量拡張を選択すると、同じ初回セットの登録へ進みます。既存データは変更していません。';return;
+    }
+    throw Error('参考資料パックが大きすぎます。既存データは変更していません。');
+   }
    const ref=validateReferencePack(parseJSON(x.references));
    const wordBlob=new Blob([x.recordWord],{type:'application/json'}), labelBlob=new Blob([x.sampleLabel],{type:'application/json'});
    const word=await SkssRecordWord.parse(wordBlob);if(word.format!=='skss-record-template-pack-v2')throw Error('Word原本形式パックが最新版ではありません。');
