@@ -1,0 +1,174 @@
+'use strict';
+globalThis.SkssRecordWord=(()=>{
+ const pin='cc612aedddc3e95f683bb58c0ff58db0a73efa9c152e5fe84034120cccd7dd5a';
+ const nativePin='e52d6a642293d7f348bb39386e25c4f6f9041ee1f234addcc5c1f843a525f3a8';
+ const te=new TextEncoder(),td=new TextDecoder('utf-8',{fatal:true});
+ const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+ const crcTable=Uint32Array.from({length:256},(_,i)=>{let v=i;for(let j=0;j<8;j++)v=(v>>>1)^((v&1)?0xedb88320:0);return v>>>0;});
+ const crc=a=>{let n=0xffffffff;for(const b of a)n=(n>>>8)^crcTable[(n^b)&255];return (n^0xffffffff)>>>0;};
+ function zip(entries){
+  const data=[],dir=[];let offset=0,dsize=0;
+  for(const [name,body] of entries){
+   const n=te.encode(name),sum=crc(body),h=new Uint8Array(30),c=new Uint8Array(46);
+   const v=new DataView(h.buffer),w=new DataView(c.buffer);
+   const u=(x,o,n)=>x.setUint16(o,n,true),i=(x,o,n)=>x.setUint32(o,n,true);
+   i(v,0,0x04034b50);u(v,4,20);u(v,6,0x800);u(v,12,33);i(v,14,sum);i(v,18,body.length);i(v,22,body.length);u(v,26,n.length);
+   i(w,0,0x02014b50);u(w,4,20);u(w,6,20);u(w,8,0x800);u(w,14,33);i(w,16,sum);i(w,20,body.length);i(w,24,body.length);u(w,28,n.length);i(w,42,offset);
+   data.push(h,n,body);dir.push(c,n);offset+=h.length+n.length+body.length;dsize+=c.length+n.length;
+  }
+  const f=new Uint8Array(22),v=new DataView(f.buffer);
+  v.setUint32(0,0x06054b50,true);v.setUint16(8,entries.length,true);v.setUint16(10,entries.length,true);v.setUint32(12,dsize,true);v.setUint32(16,offset,true);
+  return new Blob([...data,...dir,f],{type:'application/zip'});
+ }
+ const esc=s=>s.replace(/[&<>'"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","'":"&apos;",'"':"&quot;"}[c]));
+ const prepPins={'S-10-05':'afd37fc424490a8552c0c2acf8ddf5c1ca3e521cfbd3747fddcd7f2e74cd9bf5','S-13-03':'1cfcb6b4a7d8f0b02f5e03081a4ece36806382df9929cbd8e92575c15d48dbe5','S-14-05':'6315cfbfa76351dec7556047f8e5f08949042ea0b774ef994581797fea9f9bd4'};
+ function prepSlots(formId,part,prep,planned=false){
+  if(!prep||(!planned&&prep.transferConfirmed!==true))return [];if(!Array.isArray(prep.shore)||!Array.isArray(prep.vessel)||!Array.isArray(prep.samples)||prep.shore.length>30||prep.vessel.length>30||prep.samples.length>60)throw Error('事前入力の件数超過または形式不一致');
+  const slots=[],id=(s,n)=>typeof s==='string'&&new RegExp('^[A-Z0-9]{1,'+n+'}$').test(s),push=(t,r,c,s,good)=>{if(good&&typeof s==='string'&&s)slots.push([t,r,c,s]);};
+  if(formId==='S-10-05'){const v=prep.shore[part];push(0,1,1,v,id(v,4));}
+  if(formId==='S-13-03')for(let j=0;j<14;j++){const v=prep.vessel[part*14+j];push(0,j<7?11:13,j%7+1,v,id(v,3));}
+  if(formId==='S-14-05'){
+   for(const side of ['shore','vessel']){const shore=side==='shore',cap=shore?7:9,t=shore?0:1,rows=prep.samples.filter(x=>x&&x.side===side&&(planned||x.actualConfirmed===true)).slice(part*cap,(part+1)*cap);
+    rows.forEach((x,i)=>{const r=i+2,off=shore?0:1;if(planned){const size=/^[1-9]000$/.test(x.planBottle)&&/^[1-9]$/.test(x.planCount)?x.planBottle[0]+'Lx'+x.planCount:'';push(t,r,1+off,x.tank,id(x.tank,shore?4:2));push(t,r,2+off,x.planKind,/^[A-I]$/.test(x.planKind||''));push(t,r,3+off,size,!!size);push(t,r,4+off,x.planSeal,id(x.planSeal,4)||/^\d{1,8}$/.test(x.planSeal||''));push(t,r,shore?8:10,x.planSampler,/^[A-E]$/.test(x.planSampler||''));if(!shore)push(t,r,11,x.planLocation,/^[fghijo]$/.test(x.planLocation||''));push(t,r,shore?10:12,x.planContainer,/^(?:[abe]-[12]|[cd])$/.test(x.planContainer||''));return;}push(t,r,1+off,x.tank,id(x.tank,shore?4:2));push(t,r,2+off,x.actualKind,/^[A-I]$/.test(x.actualKind||''));push(t,r,3+off,x.actualSizeCount,/^\dLx\d$/.test(x.actualSizeCount||''));push(t,r,4+off,x.actualSeal,(id(x.actualSeal,4)||/^\d{1,8}$/.test(x.actualSeal||'')));
+     push(t,r,shore?8:10,x.actualSampler,/^[A-E]$/.test(x.actualSampler||''));if(!shore)push(t,r,11,x.actualLocation,/^[fghijo]$/.test(x.actualLocation||''));push(t,r,shore?10:12,x.actualContainer,/^(?:[abe]-[12]|[cd])$/.test(x.actualContainer||''));
+    });
+   }
+  }
+  return slots;
+ }
+ function injectPrepCells(xml,slots){
+  if(!slots.length)return xml;const ns='http://schemas.openxmlformats.org/wordprocessingml/2006/main',doc=new DOMParser().parseFromString(xml,'application/xml');if(doc.getElementsByTagName('parsererror').length)throw Error('記録簿XMLを確認できません。');
+  const direct=(e,n)=>[...e.children].filter(x=>x.namespaceURI===ns&&x.localName===n);
+  const span=new Map(),stack=[];let ti=0;const re=/<(\/?)w:(tbl|tr|tc)(?=[\s>])[^>]*>/g;let m;
+  while((m=re.exec(xml))){const closing=m[1],tag=m[2];if(!closing){if(tag==='tbl')stack.push({tag,t:ti++,next:0});else if(tag==='tr'){const parent=stack.at(-1);if(!parent||parent.tag!=='tbl')throw Error('行位置不一致');stack.push({tag,t:parent.t,r:parent.next++,next:0});}else{const parent=stack.at(-1);if(!parent||parent.tag!=='tr')throw Error('セル位置不一致');stack.push({tag,t:parent.t,r:parent.r,c:parent.next++,start:m.index});}}else{const x=stack.pop();if(x?.tag!==tag)throw Error('XML構造不一致');if(tag==='tc')span.set([x.t,x.r,x.c].join(':'),[x.start,re.lastIndex]);}}
+  if(stack.length)throw Error('記録簿XMLの境界不一致');
+  const patches=[];
+  for(const [t,r,c,value]of slots){const tbl=doc.getElementsByTagNameNS(ns,'tbl')[t],row=tbl&&direct(tbl,'tr')[r],cell=row&&direct(row,'tc')[c];if(!cell||[...cell.getElementsByTagNameNS(ns,'t')].some(x=>x.textContent.trim()))throw Error('記録簿の事前入力セルが空欄ではありません。');const area=span.get([t,r,c].join(':'));if(!area)throw Error('記録簿の転記位置不一致');const part=xml.slice(...area),p=part.match(/<w:p(?=[\s>])[^>]*>[\s\S]*?<\/w:p>/);if(!p)throw Error('段落なし');const raw=p[0],open=raw.search(/<w:r(?=[\s>])[^>]*>/);
+   let at,addition;if(open>=0){const end=raw.indexOf('</w:r>',open);if(end<0)throw Error('文字欄なし');at=end;addition='<w:t>'+esc(value)+'</w:t>';}else{const pr=raw.match(/<w:pPr(?=[\s>])[^>]*>[\s\S]*?<\/w:pPr>/),rp=pr?.[0].match(/<w:rPr(?=[\s>])[^>]*>[\s\S]*?<\/w:rPr>/);at=raw.lastIndexOf('</w:p>');addition='<w:r>'+(rp?.[0]||'')+'<w:t>'+esc(value)+'</w:t></w:r>';}
+   patches.push([area[0]+p.index+at,addition]);
+  }
+  for(const [at,add]of patches.sort((a,b)=>b[0]-a[0]))xml=xml.slice(0,at)+add+xml.slice(at);return xml;
+ }
+ function generate(pack,rows,values,mode='converted'){
+  if(!pack||!Array.isArray(rows)||!rows.length||rows.length>13)throw Error('Word出力する様式を選択してください。');
+  const listed=new Set();let total=0;
+  for(const {formId,qty} of rows){
+   if(!Object.hasOwn(pack.forms,formId))throw Error(formId+' はWord出力の確認が済んでいません。');
+   if(listed.has(formId)||!Number.isInteger(qty)||qty<1||qty>30)throw Error('各様式の部数は1〜30で指定してください。');
+   listed.add(formId);total+=qty;
+  }
+  if(total>30)throw Error('Word一括出力は合計30部以内にしてください。');
+  if(mode==='native'){
+   if(pack.format!=='skss-record-template-pack-v2')throw Error('原本形式パックを登録してください。');
+   const exportName=(formId,t,i,blank)=>formId+'_'+t.title.replace(/[\\/:*?"<>|]/g,'・')+(blank==='partial'?'_原本一部未記入':blank?'_原本未記入':'')+'_'+String(i+1).padStart(2,'0')+t.native.ext;
+   const cargo=String(values?.cargo??'').trim();
+   if(/[\u0000-\u001f\u007f]/.test(cargo))throw Error('品名には改行や制御文字を入れないでください。');
+   const rtfValue=s=>'{\\uc1 '+Array.from({length:s.length},(_,i)=>{
+    const n=s.charCodeAt(i);return n<128?(n===92||n===123||n===125?'\\'+s[i]:s[i]):'\\u'+(n>32767?n-65536:n)+'?';
+   }).join('')+'}';
+   return Promise.all(rows.map(async ({formId,qty})=>{
+    const t=pack.forms[formId],native=t.native;
+    if(!native)throw Error(formId+' の原本形式は未登録です。');
+    let doc,blank=false;
+    if(native.type==='rtf-cargo'){
+     const source=bytes(native.b64);
+     if(!cargo||[...cargo].length>24){doc=source;blank=true;}
+     else{
+      if(native.offsets.length!==2||!native.offsets.every((p,i)=>p>0&&source[p-1]===58&&source[p]===13&&(!i||p>native.offsets[i-1])))throw Error(formId+' の転記位置を確認できません。');
+      const insertion=te.encode(' '+rtfValue(cargo));
+      const [first,second]=native.offsets;
+      doc=new Uint8Array(await new Blob([source.subarray(0,first),insertion,source.subarray(first,second),insertion,source.subarray(second)]).arrayBuffer());
+     }
+    }else if(native.type==='blank'&&['S-17-03','S-18-05','S-19-03','S-21-01','S-23-02'].includes(formId)){
+     // Exact, SHA-pinned original RTF insertion offsets verified by independent native-format rendering.
+     // Width limits use conservative W-equivalent widths, tested against wide ASCII and CJK stress samples.
+     const configs={"S-18-05":{"sha":"2b07c6de2db8cd4e954a6228bef1fc80011bb647d173e4fecf8262303bdeec0b","slots":{"client":12601,"vessel":13745,"cargo":14894},"limits":{"client":15,"vessel":12,"cargo":12},"kind":"tab","japanese":["client","route","loadPort","dischargePlace"]},"S-19-03":{"sha":"7efeb9b838acd408ce102334fa6a48fbb92f56e76b2e5728fcfaa587e0c6861c","slots":{"vessel":6980,"client":7043,"cargo":7305,"route":7746},"limits":{"client":24,"vessel":18,"cargo":18,"route":26},"kind":"newline","japanese":["client","route","loadPort","dischargePlace"]},"S-21-01":{"sha":"1b063c09e57a052ff450866f033ad4af456886a016091fb6751ca5425b454330","slots":{"client":9495,"vessel":11488,"cargo":12695,"loadPort":18857,"dischargePlace":20247},"limits":{"client":20,"vessel":20,"cargo":20,"loadPort":20,"dischargePlace":20},"kind":"cell","japanese":["client","route","loadPort","dischargePlace"]},"S-23-02":{"sha":"3e0979c74d5b70bc207c2c9e7d0bfefdd048a1bf90deeaa9298e276bc312d3d9","slots":{"cargo":18204,"client":18534,"vessel":18727,"route":19037},"limits":{"client":18,"vessel":18,"cargo":8,"route":18},"kind":"newline","japanese":["client","route","loadPort","dischargePlace"]},"S-17-03":{"sha":"88fa614c83384966a9933634e45298c33f7780c49b8a7b3005b3d33e73251445","slots":{"cargo":43395,"vessel":43449,"route":43509},"limits":{"cargo":12,"vessel":12,"route":12},"kind":"newline","japanese":[]}};
+     const widths=[0.3,0.4,0.45,0.55,0.55,0.9,0.85,0.2,0.4,0.4,0.55,0.6,0.3,0.4,0.3,0.3,0.55,0.55,0.55,0.55,0.55,0.55,0.55,0.55,0.55,0.55,0.3,0.3,0.6,0.6,0.6,0.5,1.0,0.8,0.75,0.75,0.8,0.65,0.6,0.8,0.8,0.4,0.45,0.8,0.65,0.95,0.8,0.8,0.6,0.8,0.75,0.6,0.65,0.8,0.8,1.0,0.8,0.8,0.65,0.4,0.3,0.4,0.5,0.55,0.4,0.5,0.55,0.5,0.55,0.5,0.4,0.55,0.55,0.3,0.3,0.55,0.3,0.85,0.55,0.55,0.55,0.55,0.4,0.45,0.3,0.55,0.55,0.8,0.55,0.55,0.5,0.55,0.25,0.55,0.6],config=configs[formId],source=bytes(native.b64);
+     const sha=[...new Uint8Array(await crypto.subtle.digest('SHA-256',source))].map(n=>n.toString(16).padStart(2,'0')).join('');
+     if(sha!==config.sha)throw Error(formId+' の原本の版を確認できません。');
+     let patches=[],skipped=false;
+     const load=String(values?.loadPort??'').trim(),discharge=String(values?.dischargePlace??'').trim();
+     const route=load||discharge?load+' / '+discharge:'';
+     for(const [field,at] of Object.entries(config.slots)){
+      const value=field==='route'?route:String(values?.[field]??'').trim();
+      if(!value)continue;
+      let width=0,good=true;
+      for(const ch of value){const n=ch.codePointAt(0);if(n>=32&&n<=126)width+=widths[n-32];
+       else if(config.japanese.includes(field)&&/^[\u3000-\u303f\u3040-\u30ff\u3400-\u9fff\uff01-\uff60]$/.test(ch))width+=1.1;else{good=false;break;}}
+      if(!good||width>config.limits[field]+.00001||value.length>80){skipped=true;continue;}
+      const marker=config.kind==='cell'?'\\cell ':config.kind==='tab'?'\\tab ':'\r\n';
+      if(td.decode(source.subarray(at,at+marker.length))!==marker||source[at-1]!==32)throw Error(formId+' の転記位置を確認できません。');
+      patches.push([at,te.encode(rtfValue(value))]);
+     }
+     // Confirmed request fields only. Never equate order number with REPORT NO,
+     // planned date/quantity with actual survey results, or discharge port with survey place.
+     doc=source;
+     for(const [at,insert] of patches.sort((a,b)=>b[0]-a[0]))doc=new Uint8Array(await new Blob([doc.subarray(0,at),insert,doc.subarray(at)]).arrayBuffer());
+     blank=patches.length===0?true:skipped?'partial':false;
+    }else if(native.type==='docx-original'){
+     const vessel=String(values?.vessel??'').trim(),client=String(values?.client??'').trim();
+     const safe=v=>[...v].length<=28&&!/[\u0000-\u001f\u007f]/.test(v);
+     const v=safe(vessel)?vessel:'',c=safe(cargo)?cargo:'';
+     // Original S-14-05 applicant field consists of 20 full-width underlined spaces.
+     // Keep the original blank-line width approximately constant (independent rendering verified).
+     const emWidths=[0.25,0.333,0.408,0.5,0.5,0.833,0.778,0.18,0.333,0.333,0.5,0.564,0.25,0.333,0.25,0.278,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.278,0.278,0.564,0.564,0.564,0.444,0.921,0.722,0.667,0.667,0.722,0.611,0.556,0.722,0.722,0.333,0.389,0.722,0.611,0.889,0.722,0.722,0.556,0.722,0.667,0.556,0.611,0.722,0.722,0.944,0.722,0.722,0.611,0.333,0.278,0.333,0.469,0.5,0.333,0.444,0.5,0.444,0.5,0.444,0.333,0.5,0.5,0.278,0.278,0.5,0.278,0.778,0.5,0.5,0.5,0.5,0.333,0.389,0.278,0.5,0.5,0.722,0.5,0.5,0.444,0.48,0.2,0.48,0.541];
+     let em=0,validClient=safe(client);
+     for(const ch of client){const n=ch.codePointAt(0);if(n>=32&&n<=126)em+=emWidths[n-32];
+      else if(/^[\u3000-\u303f\u3040-\u30ff\u3400-\u9fff\uff01-\uff60]$/.test(ch))em+=1;else validClient=false;}
+     const cl=validClient&&em<=17?client:'',pad=Math.max(0,Math.min(20,Math.round(20-em*1.1)));
+     const more=await generate(pack,[{formId,qty:1}],{vessel:v,cargo:c,client:cl,_nativeClientPad:pad},'single-docx-raw');
+     doc=new Uint8Array(await more.arrayBuffer());
+     blank=!v&&!c&&!cl?true:(v!==vessel||c!==cargo||cl!==client)?'partial':false;
+    }else{
+     doc=bytes(native.b64);blank=true;
+    }
+    return Array.from({length:qty},(_,i)=>[exportName(formId,t,i,blank),doc]);
+   })).then(d=>zip(d.flat()));
+  }
+  const publicMode=publicVerified.has(pack),planned=mode==='planned-review';if(planned&&(!publicMode||rows.length!==1||rows[0].formId!=='S-14-05'))throw Error('予定下書きは確認済み見本採取様式のみです。');const prep=publicMode&&(planned||values?.recordPreparation?.transferConfirmed===true)?values.recordPreparation:null;
+  if(prep){if(!Array.isArray(prep.shore)||!Array.isArray(prep.vessel)||!Array.isArray(prep.samples))throw Error('事前入力形式不一致');const required={'S-10-05':prep.shore.length,'S-13-03':Math.ceil(prep.vessel.length/14),'S-14-05':Math.max(Math.ceil(prep.samples.filter(x=>x?.side==='shore'&&(planned||x.actualConfirmed===true)).length/7),Math.ceil(prep.samples.filter(x=>x?.side==='vessel'&&(planned||x.actualConfirmed===true)).length/9))};for(const {formId,qty}of rows)if(qty<(required[formId]||0))throw Error(formId+' の部数が事前確認済み入力に不足しています。');}
+  const publicFields={"S-13-03":['client','vessel','cargo'],"S-15-04":['client','vessel','cargo'],"S-19-03":['client','vessel','cargo'],"S-21-01":['client','vessel','cargo'],"S-17-03":['vessel','cargo'],"S-14-05":['vessel','cargo']};
+  const fields={};
+  for(const key of ['client','vessel','cargo']){
+   const s=String(values?.[key]??'').replace(/[\u0000-\u001f\u007f]/g,' ').trim();
+   if(publicMode){fields[key]=String(values?.[key]??'').trim();continue;}
+   if([...s].length>28)throw Error('依頼者・船名・品名は各28文字以内で入力してください。');
+   fields[key]=esc(s);
+  }
+  return Promise.all(rows.map(async ({formId,qty})=>{
+   const t=pack.forms[formId];
+   if(prep&&Object.hasOwn(prepPins,formId)){const raw=bytes(t.entries['word/document.xml']);const h=[...new Uint8Array(await crypto.subtle.digest('SHA-256',raw))].map(x=>x.toString(16).padStart(2,'0')).join('');if(h!==prepPins[formId])throw Error(formId+' の追加転記原本が照合版と一致しません。');}
+   const build=async partIndex=>{const list=Object.entries(t.entries).map(([n,b])=>{
+    const x=bytes(b);if(n!=='word/document.xml')return [n,x];
+    let xml=td.decode(x);if(planned){if(!xml.includes('<w:sectPr>')||xml.includes('<w:headerReference')||!xml.includes('xmlns:r='))throw Error('予定表示位置不一致');xml=xml.replace('<w:sectPr>','<w:sectPr><w:headerReference w:type="default" r:id="rIdSKSSPlanHeader"/>');}xml=xml.replace(/__SKSS_(CLIENT|VESSEL|CARGO)__/g,(_,key)=>{const v=fields[key.toLowerCase()];if(!publicMode)return v;if(!(publicFields[formId]||[]).includes(key.toLowerCase()))return '';const ascii=/^[A-Za-z0-9 .,'/-]{1,12}$/.test(v),ja=formId!=='S-17-03'&&[...v].length<=10&&/^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}A-Za-z0-9 .,'/ー-]+$/u.test(v);return ascii||ja?esc(v):'';});
+    if(mode==='single-docx-raw'&&formId==='S-14-05'&&fields.client){
+      const blank='　'.repeat(20),needle='<w:t xml:space="preserve">'+blank+'</w:t>',at=xml.indexOf(needle),pad=values?._nativeClientPad;
+      if(at<0||xml.indexOf(needle,at+needle.length)>=0||!xml.slice(Math.max(0,at-1500),at).includes('APPLICANT')||!xml.slice(at,at+1500).includes('DATE')||!Number.isInteger(pad)||pad<0||pad>20)throw Error('S-14-05 依頼者の原本欄を確認できません。');
+      xml=xml.replace(needle,()=>'<w:t xml:space="preserve">'+fields.client+'　'.repeat(pad)+'</w:t>');
+    }
+    if(prep&&Object.hasOwn(prepPins,formId))xml=injectPrepCells(xml,prepSlots(formId,partIndex,prep,planned));
+    return [n,te.encode(xml)];
+   });if(planned){const add=(name,close,insert)=>{const entry=list.find(e=>e[0]===name);if(!entry)throw Error('予定表示部品なし');const xml=td.decode(entry[1]);if(!xml.includes(close)||xml.includes('rIdSKSSPlanHeader')||xml.includes('headerSKSSPlan.xml'))throw Error('予定表示部品不一致');entry[1]=te.encode(xml.replace(close,insert+close));};add('word/_rels/document.xml.rels','</Relationships>','<Relationship Id="rIdSKSSPlanHeader" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="headerSKSSPlan.xml"/>');add('[Content_Types].xml','</Types>','<Override PartName="/word/headerSKSSPlan.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>');list.push(['word/headerSKSSPlan.xml',te.encode('<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="220" w:lineRule="exact"/><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/><w:color w:val="CC0000"/><w:sz w:val="18"/><w:szCs w:val="18"/></w:rPr><w:t>予定下書き・実績ではない / PLAN ONLY - NOT A RECORD</w:t></w:r></w:p></w:hdr>')]);}return new Uint8Array(await zip(list).arrayBuffer());};
+   if(mode==='single-docx-raw')return build(0);
+   if(prep&&Object.hasOwn(prepPins,formId))return Promise.all(Array.from({length:qty},async(_,i)=>[formId+'_'+t.title.replaceAll('/','・')+(planned?'_予定下書き_':'_')+String(i+1).padStart(2,'0')+'.docx',await build(i)]));
+   const doc=await build(0);return Array.from({length:qty},(_,i)=>[formId+'_'+t.title.replaceAll('/','・')+'_'+String(i+1).padStart(2,'0')+'.docx',doc]);
+  })).then(d=>mode==='single-docx-raw'?new Blob([d[0]]):zip(d.flat()));
+ }
+ async function parse(file){
+  if(!file||file.size>3700000)throw Error('指定の私用原本パックを選択してください。');
+  const ab=await file.arrayBuffer();
+  const sha=[...new Uint8Array(await crypto.subtle.digest('SHA-256',ab))].map(n=>n.toString(16).padStart(2,'0')).join('');
+  if(sha!==pin&&sha!==nativePin)throw Error('この原本パックは、確認済みの版と一致しません。');
+  return JSON.parse(td.decode(ab));
+ }
+ const publicVerified=new WeakSet();
+ async function parsePublic(file){
+  if(!file||file.size!==2331205)throw Error('公開用Word確認版のサイズ不一致');
+  const ab=await file.arrayBuffer(),sha=[...new Uint8Array(await crypto.subtle.digest('SHA-256',ab))].map(n=>n.toString(16).padStart(2,'0')).join('');
+  if(sha!=='2168db18ff1f34c24a445e77650249bb82a9a5cc218f6bf6d64fa02e100b3553')throw Error('公開用Word確認版のSHA不一致');
+  const pack=JSON.parse(td.decode(ab));if(pack.format!=='skss-record-public-derived-v1'||Object.keys(pack.forms).length!==13||Object.values(pack.forms).some(f=>Object.hasOwn(f,'native')))throw Error('公開用Word確認版の形式不一致');publicVerified.add(pack);return pack;
+ }
+ function generatePublicReview(pack,rows,values){if(!publicVerified.has(pack))throw Error('照合済み公開用Word確認版が必要です。');return generate(pack,rows,values,'converted');}
+ function generatePublicPlan(pack,rows,values){if(!publicVerified.has(pack))throw Error('照合済み公開用Word確認版が必要です。');return generate(pack,rows,values,'planned-review');}return Object.freeze({parse,parsePublic,generate,generatePublicReview,generatePublicPlan});
+})();
+
