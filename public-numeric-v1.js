@@ -2,8 +2,8 @@
 // Public derived, user-authorized exact-look-up only. Never writes the private vault.
 (()=>{
  const $=id=>document.getElementById('public-num-'+id),box=$('box'),desk=document.getElementById('desk');if(!box||!desk)return;
- const sha='49ebbe8ec58f5c0fbfac6ab03656415181274b86c1380f326bcb79d2c9165424',max=7042806;
- const types={t56:{title:'ASTM D1250-80 Table 56',n:1,source:[5],inputs:['15℃密度 kg/m³'],count:422},'ethylene-gas':{title:'エチレン 純ガス密度',n:2,source:[8,9,10],inputs:['原表の蒸気圧 kgf/cm²','ガス温度 ℃'],count:52722},'ethylene-liquid':{title:'エチレン 飽和液密度',n:1,source:[7],inputs:['液温 ℃'],count:1484}};
+ const sha='f89296d144744e925b9ba77533cc1504c85f4ccbd926c9724ec25ed6a925259c',max=7569808;
+ const types={t56:{title:'ASTM D1250-80 Table 56',n:1,source:[5],inputs:['15℃密度 kg/m³'],count:422},'ethylene-gas':{title:'エチレン 純ガス密度',n:2,source:[8,9,10],inputs:['原表の蒸気圧 kgf/cm²','ガス温度 ℃'],count:56838},'ethylene-liquid':{title:'エチレン 飽和液密度',n:1,source:[7],inputs:['液温 ℃'],count:1484}};
  const names={5:'volume_xi-table33&34&51&52&56&57&58.tif',7:'CONVERSION TABLE(Ethylene) / liquid_density_table.tif',8:'CONVERSION TABLE(Ethylene) / vapor_density_table250.tif',9:'CONVERSION TABLE(Ethylene) / vapor_density_table500.tif',10:'CONVERSION TABLE(Ethylene) / vapor_density_table750.tif'};
  const decimal=v=>{const s=String(v).normalize('NFKC').trim();if(s.length>20||!/^[-]?\d+(?:\.\d+)?$/.test(s))throw Error('条件には半角の数値を入力してください。');const neg=s[0]==='-',p=(neg?s.slice(1):s).split('.'),a=p[0].replace(/^0+(?=\d)/,''),b=(p[1]||'').replace(/0+$/,'');return (neg&&(a!=='0'||b)?'-':'')+a+(b?'.'+b:'');};
  const makeKey=(t,v)=>JSON.stringify([t,...v.slice(0,types[t].n).map(decimal)]);
@@ -16,17 +16,18 @@
   if(!live()||index||controller)return;
   const id=++epoch;controller=new AbortController();$('retry').hidden=true;status('公開許可済み数表を読み込んでいます。');try{
    const compressed=typeof DecompressionStream==='function';
-   const r=await fetch(compressed?'public-numeric-v184.json.gz':'public-numeric-v184.json',{cache:'no-cache',credentials:'same-origin',signal:controller.signal});if(!r.ok)throw Error(compressed?'通信エラー':'このブラウザーは圧縮形式に未対応です。最新版ブラウザーまたは個人用パックを利用してください。');
-   let ab=await r.arrayBuffer();
+   if(!compressed)throw Error('このブラウザーは圧縮形式に未対応です。最新版ブラウザーまたは個人用パックを利用してください。');
+   const parts=await Promise.all(['public-numeric-v198.p01.bin','public-numeric-v198.p02.bin'].map(async name=>{const r=await fetch(name,{cache:'no-cache',credentials:'same-origin',signal:controller.signal});if(!r.ok)throw Error('通信エラー');const a=await r.arrayBuffer();if(a.byteLength!==156243)throw Error('分割ファイルサイズ照合不一致');return new Uint8Array(a);}));
+   const joined=new Uint8Array(312486);joined.set(parts[0],0);joined.set(parts[1],156243);let ab=joined.buffer;
    const hash=async b=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',b))].map(v=>v.toString(16).padStart(2,'0')).join('');
-   if(compressed&&ab.byteLength===291923){if(await hash(ab)!=='ac29907d8af6f4397e1f9dfd27ba593fe094f5942ae2c32cd04b51bcdd6dcc3a')throw Error('圧縮ファイルSHA照合不一致');ab=await new Response(new Blob([ab]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();}
+   if(compressed&&ab.byteLength===312486){if(await hash(ab)!=='b8974df76fdd7e3b27327b42b12dce59267e7364cfdf858fe5cc68364ad6015c')throw Error('圧縮ファイルSHA照合不一致');ab=await new Response(new Blob([ab]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();}
    if(ab.byteLength!==max)throw Error('サイズ照合不一致');
    if(await hash(ab)!==sha)throw Error('SHA照合不一致');
-   const d=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(ab));if(d.format!=='skss-public-exact-reference-v1'||d.sourceEdition!==184||d.rows.length!==54628)throw Error('データ版不一致');
+   const d=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(ab));if(d.format!=='skss-public-exact-reference-v1'||d.sourceEdition!==198||d.rows.length!==58744)throw Error('データ版不一致');
    const m=new Map(),counts={};for(const row of d.rows){const [t,s,p,b,f,v]=row,e=types[t];if(row.length!==6||!e||!e.source.includes(s)||!Number.isInteger(p)||p<1||!/^\d{1,4}$/.test(b)||!Array.isArray(f)||!f.every(x=>typeof x==='string'&&x.length<50)||!Array.isArray(v)||v.length!==f.length||v.length!==e.n+1+(t==='t56'?1:0)||!v.every(x=>typeof x==='string'&&decimal(x)))throw Error('行構造不一致');
     const k=makeKey(t,v);if(m.has(k))throw Error('重複条件');m.set(k,row);counts[t]=(counts[t]||0)+1;}
    for(const [t,e] of Object.entries(types))if(counts[t]!==e.count)throw Error('件数不一致');
-   if(id!==epoch||!live())return;index=m;status('公開用 第184版派生｜54,628件読込済み（保留・未再照合・所在未記録を含みません）');$('lookup').disabled=false;
+   if(id!==epoch||!live())return;index=m;status('公開用 第198版派生｜58,744件読込済み（保留・未再照合・所在未記録を含みません）');$('lookup').disabled=false;
   }catch(e){if(id===epoch&&live()){$('retry').hidden=false;status('数表を読み込めませんでした。再取得してください。 '+e.message);}}
   finally{if(id===epoch)controller=null;}
  }
