@@ -600,12 +600,12 @@ function attachWordControls(preview,c,plan){
  const initialize=async()=>{
   try{const pack=await lookupRecordWordPack();
    if(!selected())return;
-   if(pack){publicWordPack=null;retry.hidden=true;nativeButton.hidden=false;download.textContent='DOCX変換版の下書きをダウンロード（書式差あり）';
+   if(pack){publicWordPack=null;retry.hidden=true;planned.hidden=true;transferReport.hidden=true;nativeButton.hidden=false;download.textContent='DOCX変換版の下書きをダウンロード（書式差あり）';
     const ready=pack.format==='skss-record-template-pack-v2';
     nativeButton.disabled=onlyPreview||!ready;
     download.disabled=onlyPreview;download.classList.toggle('primary',!ready);
     if(ready&&!packOptions.contains(label)){packOptions.append(label);packOptions.hidden=false;}
-    nativeHint.textContent=(ready?(onlyPreview?'選択した様式にはWord出力できるものがありません。':('Word出力：'+total+'部。'+(wordPlan.some(r=>pack.forms[r.formId]?.native?.type==='blank')?'原本で位置確認済みの共通欄だけを転記します。見本採取S-14-05は依頼者・船名・貨物、S-17-03は船名・品名・積揚地、S-18-05は依頼者・船名・品名、S-19-03は依頼者・船名・品名・積揚地、S-21-01は依頼者・船名・品名・積地・揚地、S-23-02は依頼者・船名・品名・積揚地。文字幅超過、未確認の現場情報、その他未対応欄は空欄です。原本未記入／原本一部未記入のファイル名をご確認ください。原本形式は保持しますが、Microsoft Word実機・印刷の最終照合が未完のため、業務使用前に書式を確認してください。':'確認済みの依頼者・船名・貨物等の共通欄だけを転記し、現場未確認欄・文字幅超過欄は空欄にします。Microsoft Word実機・印刷の最終照合が未完のため、業務使用前に書式を確認してください。'))):'元のWord形式で出力するには、新しい原本形式パックへの更新が必要です。')+exclusion;
+    nativeHint.textContent=(ready?(onlyPreview?'選択した様式にはWord出力できるものがありません。':('Word出力：'+total+'部。'+(wordPlan.some(r=>pack.forms[r.formId]?.native?.type==='blank')?'原本で位置確認済みの共通欄だけを転記します。見本採取S-14-05は半角20字以内の船名・貨物と確認済み採取実績（陸上7行・本船9行／部）。依頼者・日付等は原本書式保護のため未転記、S-17-03は船名・品名・積揚地、S-18-05は依頼者・船名・品名、S-19-03は依頼者・船名・品名・積揚地、S-21-01は依頼者・船名・品名・積地・揚地、S-23-02は依頼者・船名・品名・積揚地。文字幅超過、未確認の現場情報、その他未対応欄は空欄です。原本未記入／原本一部未記入のファイル名をご確認ください。原本形式は保持しますが、Microsoft Word実機・印刷の最終照合が未完のため、業務使用前に書式を確認してください。':'確認済みの依頼者・船名・貨物等の共通欄だけを転記し、現場未確認欄・文字幅超過欄は空欄にします。Microsoft Word実機・印刷の最終照合が未完のため、業務使用前に書式を確認してください。'))):'元のWord形式で出力するには、新しい原本形式パックへの更新が必要です。')+exclusion;
     msg.textContent='原本パック登録済み。このブラウザーでは再登録不要です。';
    }else{
     publicWordPack=await window.SkssPublicForms?.getRecordPack();
@@ -651,7 +651,7 @@ function attachWordControls(preview,c,plan){
    if(!selected())return;
    const url=URL.createObjectURL(zip),a=document.createElement('a');
    a.href=url;a.download='SKSS_記録簿_原本形式_'+total+'部.zip';a.click();setTimeout(()=>URL.revokeObjectURL(url),20000);
-   msg.textContent='元のWord形式で'+total+'部出力しました。ZIPを展開し、Wordで書式を確認してから印刷またはPDF保存してください。'+exclusion;
+   msg.textContent='元のWord形式で'+total+'部出力しました。ZIPを展開し、Wordで書式を確認してから印刷またはPDF保存してください。S-14-05は依頼者・その他未対応欄、未確認実績、幅超過を空欄保持します。'+exclusion+(wordPlan.some(r=>r.formId==='S-14-05')?sealNotice(false):'');
   }catch(e){if(selected())msg.textContent=e.message||'原本形式で出力できませんでした。';}
   finally{if(selected())nativeButton.disabled=false;}
  };

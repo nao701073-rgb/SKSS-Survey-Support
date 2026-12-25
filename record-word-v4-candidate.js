@@ -136,19 +136,22 @@ globalThis.SkssRecordWord=(()=>{
      for(const [at,insert] of patches.sort((a,b)=>b[0]-a[0]))doc=new Uint8Array(await new Blob([doc.subarray(0,at),insert,doc.subarray(at)]).arrayBuffer());
      blank=patches.length===0?true:skipped?'partial':false;
     }else if(native.type==='docx-original'){
+     if(formId!=='S-14-05')throw Error('原本形式の対象様式が一致しません。');
+     const raw=bytes(t.entries['word/document.xml']),h=[...new Uint8Array(await crypto.subtle.digest('SHA-256',raw))].map(x=>x.toString(16).padStart(2,'0')).join('');
+     if(h!=='9cd1bac67236d13f6a6cb40be6e5a90defa29e259d5d9c3f661f1eef4fb7da17')throw Error('見本採取原本の照合版が一致しません。');
      const vessel=String(values?.vessel??'').trim(),client=String(values?.client??'').trim();
-     const safe=v=>[...v].length<=28&&!/[\u0000-\u001f\u007f]/.test(v);
+     const safe=v=>ascii(v)&&v.length<=20;
      const v=safe(vessel)?vessel:'',c=safe(cargo)?cargo:'';
-     // Original S-14-05 applicant field consists of 20 full-width underlined spaces.
-     // Keep the original blank-line width approximately constant (independent rendering verified).
-     const emWidths=[0.25,0.333,0.408,0.5,0.5,0.833,0.778,0.18,0.333,0.333,0.5,0.564,0.25,0.333,0.25,0.278,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.278,0.278,0.564,0.564,0.564,0.444,0.921,0.722,0.667,0.667,0.722,0.611,0.556,0.722,0.722,0.333,0.389,0.722,0.611,0.889,0.722,0.722,0.556,0.722,0.667,0.556,0.611,0.722,0.722,0.944,0.722,0.722,0.611,0.333,0.278,0.333,0.469,0.5,0.333,0.444,0.5,0.444,0.5,0.444,0.333,0.5,0.5,0.278,0.278,0.5,0.278,0.778,0.5,0.5,0.5,0.5,0.333,0.389,0.278,0.5,0.5,0.722,0.5,0.5,0.444,0.48,0.2,0.48,0.541];
-     let em=0,validClient=safe(client);
-     for(const ch of client){const n=ch.codePointAt(0);if(n>=32&&n<=126)em+=emWidths[n-32];
-      else if(/^[\u3000-\u303f\u3040-\u30ff\u3400-\u9fff\uff01-\uff60]$/.test(ch))em+=1;else validClient=false;}
-     const cl=validClient&&em<=17?client:'',pad=Math.max(0,Math.min(20,Math.round(20-em*1.1)));
-     const more=await generate(pack,[{formId,qty:1}],{vessel:v,cargo:c,client:cl,_nativeClientPad:pad},'single-docx-raw');
-     doc=new Uint8Array(await more.arrayBuffer());
-     blank=!v&&!c&&!cl?true:(v!==vessel||c!==cargo||cl!==client)?'partial':false;
+     const base=td.decode(raw);
+     for(const m of ['__SKSS_VESSEL__','__SKSS_CARGO__'])if(base.indexOf(m)<0||base.indexOf(m)!==base.lastIndexOf(m))throw Error('見本採取原本の共通欄不一致');
+     const prep=values?.recordPreparation?.transferConfirmed===true?values.recordPreparation:null;
+     if(prep){prepSlots(formId,0,prep);const n=Math.max(Math.ceil(prep.samples.filter(x=>x?.side==='shore'&&x.actualConfirmed===true).length/7),Math.ceil(prep.samples.filter(x=>x?.side==='vessel'&&x.actualConfirmed===true).length/9));if(qty<n)throw Error('見本採取原本の部数が確認済み実績に不足しています。');}
+     return Promise.all(Array.from({length:qty},async(_,i)=>{
+      const slots=prepSlots(formId,i,prep),xml=injectPrepCells(base.replace('__SKSS_VESSEL__',()=>esc(v)).replace('__SKSS_CARGO__',()=>esc(c)),slots);
+      const parts=Object.entries(t.entries).map(([n,x])=>[n,n==='word/document.xml'?te.encode(xml):bytes(x)]);
+      const state=!v&&!c&&!slots.length?true:'partial';
+      return [exportName(formId,t,i,state),new Uint8Array(await zip(parts).arrayBuffer())];
+     }));
     }else{
      doc=bytes(native.b64);blank=true;
     }
@@ -171,11 +174,6 @@ globalThis.SkssRecordWord=(()=>{
    const build=async partIndex=>{const list=Object.entries(t.entries).map(([n,b])=>{
     const x=bytes(b);if(n!=='word/document.xml')return [n,x];
     let xml=td.decode(x);if(planned){if(!xml.includes('<w:sectPr>')||xml.includes('<w:headerReference')||!xml.includes('xmlns:r='))throw Error('予定表示位置不一致');xml=xml.replace('<w:sectPr>','<w:sectPr><w:headerReference w:type="default" r:id="rIdSKSSPlanHeader"/>');}if(publicMode){xml=resizeCommonRuns(xml,formId,fields);xml=injectSpecialCommon(xml,formId,fields);}xml=xml.replace(/__SKSS_(CLIENT|VESSEL|CARGO)__/g,(_,key)=>{const v=fields[key.toLowerCase()];if(!publicMode)return v;return ['S-18-05','S-23-02'].includes(formId)&&key==='CARGO'?'':safeCommon(formId,key.toLowerCase(),v)?esc(v):'';});
-    if(mode==='single-docx-raw'&&formId==='S-14-05'&&fields.client){
-      const blank='　'.repeat(20),needle='<w:t xml:space="preserve">'+blank+'</w:t>',at=xml.indexOf(needle),pad=values?._nativeClientPad;
-      if(at<0||xml.indexOf(needle,at+needle.length)>=0||!xml.slice(Math.max(0,at-1500),at).includes('APPLICANT')||!xml.slice(at,at+1500).includes('DATE')||!Number.isInteger(pad)||pad<0||pad>20)throw Error('S-14-05 依頼者の原本欄を確認できません。');
-      xml=xml.replace(needle,()=>'<w:t xml:space="preserve">'+fields.client+'　'.repeat(pad)+'</w:t>');
-    }
     if(publicMode){xml=injectActualDate(xml,formId,values);const r=routeFor(formId,values);if(r.slots.length)xml=injectPrepCells(xml,r.slots);if(r.para){const a=xml.indexOf('<w:t>揚地</w:t>'),b=xml.indexOf('</w:p>',a),c=xml.lastIndexOf('</w:r>',b);if(a<0||b<0||c<a||!xml.slice(a,c).includes('<w:tab/>')||xml.indexOf('<w:t>揚地</w:t>',a+1)>=0)throw Error('S-19-03 積揚地欄の位置不一致');xml=xml.slice(0,c)+'<w:t xml:space="preserve">'+esc(r.para)+'</w:t>'+xml.slice(c);}}if(prep&&Object.hasOwn(prepPins,formId))xml=injectPrepCells(xml,prepSlots(formId,partIndex,prep,planned));
     return [n,te.encode(xml)];
    });if(planned){const add=(name,close,insert)=>{const entry=list.find(e=>e[0]===name);if(!entry)throw Error('予定表示部品なし');const xml=td.decode(entry[1]);if(!xml.includes(close)||xml.includes('rIdSKSSPlanHeader')||xml.includes('headerSKSSPlan.xml'))throw Error('予定表示部品不一致');entry[1]=te.encode(xml.replace(close,insert+close));};add('word/_rels/document.xml.rels','</Relationships>','<Relationship Id="rIdSKSSPlanHeader" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="headerSKSSPlan.xml"/>');add('[Content_Types].xml','</Types>','<Override PartName="/word/headerSKSSPlan.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>');list.push(['word/headerSKSSPlan.xml',te.encode('<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="220" w:lineRule="exact"/><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/><w:color w:val="CC0000"/><w:sz w:val="18"/><w:szCs w:val="18"/></w:rPr><w:t>予定下書き・実績ではない / PLAN ONLY - NOT A RECORD</w:t></w:r></w:p></w:hdr>')]);}return new Uint8Array(await zip(list).arrayBuffer());};
