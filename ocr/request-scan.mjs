@@ -63,7 +63,7 @@ function cellValue(field,v){
 }
 function showCellCards(items){
  cards.hidden=false;const group=document.createElement('section'),title=document.createElement('h3');title.textContent='追加欄の個別OCR候補（原本確認後のみ反映）';group.id='request-cell-results';group.append(title);document.getElementById(group.id)?.remove();cards.append(group);
- const names={plannedQuantity:'依頼数量・単位',dischargePlace:'揚地・施検場所',plannedDate:'揚荷予定'};
+ const names={plannedQuantity:'依頼数量・単位',dischargePlace:'揚地',plannedDate:'揚荷予定'};
  for(const r of items){
   const box=document.createElement('div'),label=document.createElement('strong'),raw=document.createElement('p'),hint=document.createElement('p');label.textContent=names[r.plan.field]+' ｜ '+r.plan.label;raw.textContent='OCR原文 1：'+(r.first||'未読')+' ／ OCR原文 2：'+(r.second||'未読')+(r.third!==undefined?' ／ OCR原文 3：'+(r.third||'未読'):'');box.append(label,raw,hint);group.append(box);
   const norm=x=>String(x||'').replace(/\s+/g,' ').trim(),same12=!!r.first&&norm(r.first)===norm(r.second),same13=!!r.first&&r.third!==undefined&&norm(r.first)===norm(r.third),value=(same12||same13)?cellValue(r.plan.field,r.first):'';
@@ -72,6 +72,8 @@ function showCellCards(items){
   const ctl=document.createElement('input'),apply=document.createElement('button');ctl.value=value;ctl.maxLength=r.plan.field==='dischargePlace'?160:80;ctl.setAttribute('aria-label',names[r.plan.field]+'の確認候補');apply.type='button';apply.textContent='確認した候補を空欄に入れる';box.append(ctl,apply);
   const v=version,f=currentFile;ctl.addEventListener('input',()=>{ack.checked=false;});
   apply.addEventListener('click',()=>{if(v!==version||f!==currentFile||!ack.checked){status.textContent='原本照合・候補の訂正後に確認欄をチェックしてください。';return;}const input=by('case-form')?.elements.namedItem(r.plan.field),val=cellValue(r.plan.field,ctl.value);if(!input||input.value||!val){status.textContent='既存値は保持します。候補の形式または空欄を確認してください。';return;}if(!window.confirm('原本で値と項目の意味を確認しましたか？：'+val))return;input.value=val;input.dispatchEvent(new Event('input',{bubbles:true}));status.textContent=names[r.plan.field]+'を空欄に入れました。案件は未保存です。';});
+  if(r.plan.field==='dischargePlace'){const place=document.createElement('button');place.type='button';place.textContent='施検場所として確認・反映';box.append(place);place.addEventListener('click',()=>{if(v!==version||f!==currentFile||!ack.checked){status.textContent='原本照合・候補の訂正後に確認欄をチェックしてください。';return;}const input=by('case-form')?.elements.namedItem('inspectionPlace'),val=cellValue('dischargePlace',ctl.value);if(!input||input.value||!val){status.textContent='既存の施検場所は保持します。候補の形式または空欄を確認してください。';return;}if(!window.confirm('原本で、この場所が施検場所であることを確認しましたか？：'+val))return;input.value=val;input.dispatchEvent(new Event('input',{bubbles:true}));status.textContent='施検場所を空欄に入れました。案件は未保存です。';});}
+
  }
 }
 async function runCells(){
