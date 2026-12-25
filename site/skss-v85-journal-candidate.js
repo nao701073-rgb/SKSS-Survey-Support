@@ -430,7 +430,7 @@ async function resumeRemember(){
  }catch{if(localStorage.getItem(keepSlot)===token)await clearRemember();}
  finally{busy=false;$('enter').disabled=!journalKnown;}
 }
-function scrub(){if($('calculation-select'))$('calculation-select').value='';clearRecoveryPrompt();wipePreservation();invalidateMigrationProof();journalSeen=null;recordWordPack=null; closeReferenceReader(); clearPrivatePdfs();document.getElementById('insurance-estimate-form')?.reset();pageTrail.length=0;$('go-back').hidden=true;releaseChart();clearReferenceView();returnWork=null;resumeActive=false;$('label-print').replaceChildren();$('label-print').hidden=true;$('resume-work').hidden=true;closeMenu();$('function-search').value='';filterCards();$('work-header').hidden=true;document.body.classList.add('at-entry');hidePassword();key=vault=seen=state=pendingBackup=null;edit=activeCase='';intake=[];$('case-import').value='';$('import-summary').textContent='';$('commit-import').hidden=true;clean();$('case-search').value='';$('desk').hidden=true;$('gate').hidden=false;$('lock').hidden=true;$('auth').reset();$('auth-message').textContent='';$('case-form').reset();$('request-result').textContent='';$('case-list').replaceChildren();$('work-case').replaceChildren();$('work-fields').replaceChildren();$('preview').replaceChildren();$('preview').hidden=true;$('restore').value='';say('');showGate();$('uid').focus();}
+function scrub(){hideRecordWordControls(true);if($('calculation-select'))$('calculation-select').value='';clearRecoveryPrompt();wipePreservation();invalidateMigrationProof();journalSeen=null;recordWordPack=null; closeReferenceReader(); clearPrivatePdfs();document.getElementById('insurance-estimate-form')?.reset();pageTrail.length=0;$('go-back').hidden=true;releaseChart();clearReferenceView();returnWork=null;resumeActive=false;$('label-print').replaceChildren();$('label-print').hidden=true;$('resume-work').hidden=true;closeMenu();$('function-search').value='';filterCards();$('work-header').hidden=true;document.body.classList.add('at-entry');hidePassword();key=vault=seen=state=pendingBackup=null;edit=activeCase='';intake=[];$('case-import').value='';$('import-summary').textContent='';$('commit-import').hidden=true;clean();$('case-search').value='';$('desk').hidden=true;$('gate').hidden=false;$('lock').hidden=true;$('auth').reset();$('auth-message').textContent='';$('case-form').reset();$('request-result').textContent='';$('case-list').replaceChildren();$('work-case').replaceChildren();$('work-fields').replaceChildren();$('preview').replaceChildren();$('preview').hidden=true;$('restore').value='';say('');showGate();$('uid').focus();}
 function enter(){renderCapacityMode();$('work-header').hidden=false;document.body.classList.remove('at-entry');hidePassword();$('auth').reset();$('auth-message').textContent='';$('gate').hidden=true;$('desk').hidden=false;$('lock').hidden=false;page('home',true);void restoreChart(); }
 function selectDemoNamespace(uid){
  if(!sharedGuest||uid===demoId)return;
@@ -577,10 +577,10 @@ async function lookupRecordWordPack(){
 }
 function attachWordControls(preview,c,plan){
  const box=document.createElement('section'), h=document.createElement('h3'), label=document.createElement('label'),file=document.createElement('input'),msg=document.createElement('p'),download=document.createElement('button'),nativeButton=document.createElement('button'),nativeHint=document.createElement('p');
- box.className='batch-word-controls'; h.textContent='記録簿のWord出力';
+ box.className='batch-word-controls';box.id='record-word-output-panel'; h.textContent='2. Wordで保存・印刷';
  label.textContent='このブラウザーで原本パックを使う（初回のみ）';file.type='file';file.accept='.json,application/json';file.id='record-word-packet';label.append(file);
  msg.setAttribute('role','status');msg.textContent='登録済みの原本パックを確認中です。';
- download.type='button';download.textContent='DOCX変換版の下書きをダウンロード（書式差あり）';download.id='record-word-download';download.disabled=true;
+ download.type='button';download.textContent='DOCX変換版の下書きをダウンロード（書式差あり）';download.id='record-word-download';download.className='primary';download.disabled=true;
  nativeButton.type='button';nativeButton.id='record-native-word';nativeButton.className='primary';nativeButton.textContent='元のWord形式のままダウンロード';nativeButton.disabled=true;
  nativeHint.id='record-native-hint';
  const keep=key, salt=vault.s, uid=vault.uid;
@@ -603,7 +603,7 @@ function attachWordControls(preview,c,plan){
    if(pack){publicWordPack=null;retry.hidden=true;nativeButton.hidden=false;download.textContent='DOCX変換版の下書きをダウンロード（書式差あり）';
     const ready=pack.format==='skss-record-template-pack-v2';
     nativeButton.disabled=onlyPreview||!ready;
-    download.disabled=onlyPreview;
+    download.disabled=onlyPreview;download.classList.toggle('primary',!ready);
     if(ready&&!packOptions.contains(label)){packOptions.append(label);packOptions.hidden=false;}
     nativeHint.textContent=(ready?(onlyPreview?'選択した様式にはWord出力できるものがありません。':('Word出力：'+total+'部。'+(wordPlan.some(r=>pack.forms[r.formId]?.native?.type==='blank')?'原本で位置確認済みの共通欄だけを転記します。見本採取S-14-05は依頼者・船名・貨物、S-17-03は船名・品名・積揚地、S-18-05は依頼者・船名・品名、S-19-03は依頼者・船名・品名・積揚地、S-21-01は依頼者・船名・品名・積地・揚地、S-23-02は依頼者・船名・品名・積揚地。文字幅超過、未確認の現場情報、その他未対応欄は空欄です。原本未記入／原本一部未記入のファイル名をご確認ください。原本形式は保持しますが、Microsoft Word実機・印刷の最終照合が未完のため、業務使用前に書式を確認してください。':'確認済みの依頼者・船名・貨物等の共通欄だけを転記し、現場未確認欄・文字幅超過欄は空欄にします。Microsoft Word実機・印刷の最終照合が未完のため、業務使用前に書式を確認してください。'))):'元のWord形式で出力するには、新しい原本形式パックへの更新が必要です。')+exclusion;
     msg.textContent='原本パック登録済み。このブラウザーでは再登録不要です。';
@@ -612,9 +612,9 @@ function attachWordControls(preview,c,plan){
     if(!selected())return;
     nativeButton.hidden=true;nativeButton.disabled=true;label.hidden=sharedGuest;
     download.disabled=onlyPreview||!publicWordPack;
-    download.textContent='公開用Word確認版をダウンロード';
+    download.textContent='Word確認版（ZIP）をダウンロード';download.classList.add('primary');
     retry.hidden=!!publicWordPack;
-    msg.textContent=publicWordPack?'公開用DOCX確認版（登録不要・原本形式ではありません）。':'公開用Word確認版を取得できませんでした。再取得してください。';
+    msg.textContent=onlyPreview?'S-12-05のみ選択されています。Word出力は未対応です。ブラウザー下書きを印刷できます。':publicWordPack?'Word確認版 '+total+'部をZIPで保存できます。元の原本形式とは書式差があります。':'公開用Word確認版を取得できませんでした。再取得してください。';
     nativeHint.textContent='公開確認版：従来の共通欄に加え、事前入力で対応・実績を確認したS10/S13/S14の短文字欄のみ追加転記します。S17のタンク欄は未転記です。未対応・長さ超過・測定値・参考係数は空欄のまま。正式原本とは書式差があります。'+exclusion;
    }
   }catch{if(selected())msg.textContent='このブラウザーでは原本パックの保存領域を開けません。';}
@@ -639,7 +639,7 @@ function attachWordControls(preview,c,plan){
    if(!recordWordPack)checkPreparationCopies(c.recordPreparation,Object.fromEntries(wordPlan.map(x=>[x.formId,x.qty])));const zip=recordWordPack?await SkssRecordWord.generate(recordWordPack,wordPlan,c):await SkssRecordWord.generatePublicReview(publicWordPack,wordPlan,c);
    if(!selected())return;
    const url=URL.createObjectURL(zip),a=document.createElement('a');a.href=url;a.download=(recordWordPack?'SKSS_記録簿_':'SKSS_公開用_記録簿確認版_')+total+'部.zip';a.click();setTimeout(()=>URL.revokeObjectURL(url),20000);
-   msg.textContent=(recordWordPack?'Wordファイルを':'公開用Word確認版を')+total+'部出力しました。'+exclusion;
+   msg.textContent=(recordWordPack?'Wordファイルを':'公開用Word確認版を')+total+'部出力しました。ダウンロードしたZIPを展開し、Wordで開いて印刷またはPDF保存してください。'+exclusion;
   }catch(e){if(selected())msg.textContent=e.message||'Wordを出力できませんでした。';}
   finally{if(selected())download.disabled=false;}
  };
@@ -651,19 +651,21 @@ function attachWordControls(preview,c,plan){
    if(!selected())return;
    const url=URL.createObjectURL(zip),a=document.createElement('a');
    a.href=url;a.download='SKSS_記録簿_原本形式_'+total+'部.zip';a.click();setTimeout(()=>URL.revokeObjectURL(url),20000);
-   msg.textContent='元のWord形式で'+total+'部出力しました。'+exclusion;
+   msg.textContent='元のWord形式で'+total+'部出力しました。ZIPを展開し、Wordで書式を確認してから印刷またはPDF保存してください。'+exclusion;
   }catch(e){if(selected())msg.textContent=e.message||'原本形式で出力できませんでした。';}
   finally{if(selected())nativeButton.disabled=false;}
  };
- packOptions.hidden=true;box.append(h,nativeButton,nativeHint,msg,label,packOptions,download,retry);preview.prepend(box);void initialize();
+ const help=document.createElement('p');help.className='hint';help.textContent='ZIPを保存 → 展開 → Wordで書式を確認し、印刷・PDF保存。ブラウザーの印刷は下書き用です。';
+ packOptions.hidden=true;box.append(h,msg,nativeButton,download,help,nativeHint,label,packOptions,retry);const slot=$('record-word-controls');slot.replaceChildren(box);slot.hidden=false;void initialize();
 }
 
 function getSavedBatchRecordPlan(c,d=c?.outputs[subKey('record',batchRecordMode)]){
  if(!d)return [];
  return recordOrder.filter(code=>Object.hasOwn(d.qty,code)).map(code=>({formId:code,qty:d.qty[code]}));
 }
+function hideRecordWordControls(clear=false){const panel=$('record-word-controls');if(panel){panel.hidden=true;if(clear)panel.replaceChildren();}}
 function resetBatchPreview(){
- const preview=$('preview');
+ hideRecordWordControls(true);const preview=$('preview');
  if(preview.classList.contains('batch-record-preview')){preview.classList.remove('batch-record-preview');preview.replaceChildren();}
 }
 function appendRecordPreparation(c){
@@ -672,13 +674,15 @@ function appendRecordPreparation(c){
  const textarea=(parent,label,id,value,max)=>{const l=document.createElement('label'),x=document.createElement('textarea');l.textContent=label;x.id=id;x.maxLength=max;x.rows=3;x.value=value;l.append(x);parent.append(l);return x;};
  textarea(grid,'陸上タンク番号（1行1番号）','prep-shore',saved.shore.join('\n'),1250);textarea(grid,'本船タンク番号（1行1番号）','prep-vessel',saved.vessel.join('\n'),1250);
  if(c.samplePlan){const q=document.createElement('details'),h=document.createElement('summary'),p=document.createElement('p');h.textContent='依頼書の採取計画・条件';p.textContent=c.samplePlan;q.append(h,p);host.append(q);}
- const samples=document.createElement('div'),add=document.createElement('button'),sh=document.createElement('h3');sh.textContent='見本採取の計画・確認済み実績';add.type='button';add.textContent='見本行を追加';add.id='prep-add-sample';samples.id='prep-samples';host.append(sh,samples,add);
+ const samples=document.createElement('div'),add=document.createElement('button'),sh=document.createElement('h3');sh.textContent='見本採取の計画・確認済み実績（予定のみ複製可）';add.type='button';add.textContent='見本行を追加';add.id='prep-add-sample';samples.id='prep-samples';host.append(sh,samples,add);
  const makeInput=(parent,name,label,value,max=80,choices=null)=>{const l=document.createElement('label'),x=document.createElement(choices?'select':'input');l.textContent=label;x.dataset.prepField=name;if(choices)for(const [v,t] of choices){const o=document.createElement('option');o.value=v;o.textContent=t;x.append(o);}else{x.maxLength=max;}x.value=value||'';l.append(x);parent.append(l);return x;};
- function addRow(savedRow={}){if(samples.children.length>=30)return;const box=document.createElement('fieldset'),legend=document.createElement('legend'),plan=document.createElement('div'),details=document.createElement('details'),sum=document.createElement('summary'),act=document.createElement('div'),ackLabel=document.createElement('label'),ack=document.createElement('input'),del=document.createElement('button');legend.textContent='見本 '+(samples.children.length+1);plan.className=act.className='grid';box.className='prep-sample-row';box.append(legend,plan);
+ function renumberSamples(){[...samples.children].forEach((r,i)=>r.querySelector('legend').textContent='見本 '+(i+1));}
+ function invalidateSamplePreview(){dirty=true;$('preview').hidden=true;$('print').disabled=true;hideRecordWordControls();}
+ function addRow(savedRow={},after=null){if(samples.children.length>=30){say('見本行は最大30行です。');return false;}const box=document.createElement('fieldset'),legend=document.createElement('legend'),plan=document.createElement('div'),details=document.createElement('details'),sum=document.createElement('summary'),act=document.createElement('div'),ackLabel=document.createElement('label'),ack=document.createElement('input'),del=document.createElement('button');legend.textContent='見本 '+(samples.children.length+1);plan.className=act.className='grid';box.className='prep-sample-row';box.append(legend,plan);
  makeInput(plan,'side','採取対象',savedRow.side||'shore',20,[['shore','陸上タンク'],['vessel','本船タンク']]);makeInput(plan,'tank','タンク番号',savedRow.tank,40);makeInput(plan,'planMethod','予定採取方法',savedRow.planMethod);for(const [k,t]of [['planCount','予定本数'],['planBottle','予定瓶容量 mL']]){const i=makeInput(plan,k,t,savedRow[k],6);i.inputMode='numeric';}makeInput(plan,'planSeal','予定シール番号',savedRow.planSeal);
  sum.textContent='確認済み採取実績（未確定は空欄）';details.append(sum,act);const codeLists={actualKind:[['A','U/M/L Composite'],['B','Running'],['C','All tanks volumetric composite'],['D','Spot'],['E','Zone'],['F','Line'],['G','Tap'],['H','All levels'],['I','Other']],actualSampler:[['A','底弁式シリンダー'],['B','ケージサンプラー'],['C','とっくり型スポットサンプラー'],['D','見本容器に直接採取'],['E','その他']],actualLocation:[['f','貨物容器より直接'],['g','タンク側面'],['h','循環ライン'],['i','陸ライン'],['j','マニホールド'],['o','その他']],actualContainer:[['a-1','褐色ガラス瓶'],['a-2','褐色ガラス瓶（ホウ珪酸ガラス製）'],['b-1','透明ガラス瓶'],['b-2','透明ガラス瓶（ホウ珪酸ガラス製）'],['c','ポリ瓶'],['d','ボンベ'],['e-1','金属缶（ブリキ缶）'],['e-2','金属缶（エポキシコーティング缶）']]};
- for(const[k,t]of [['actualKind','実績 KIND（原本コード）'],['actualSizeCount','実績 SIZE & NUMBER（原本表記）'],['actualSeal','実績 SEAL NO.'],['actualSampler','実績採取器（原本コード）'],['actualLocation','実績採取箇所（本船原本欄のみ転記）'],['actualContainer','実績容器（原本コード）']]){const choices=codeLists[k]?[['','未選択'],...codeLists[k].map(([v,t])=>[v,v+'：'+t])]:null;makeInput(act,k,t,savedRow[k],80,choices);}ack.type='checkbox';ack.dataset.prepField='actualConfirmed';ack.checked=savedRow.actualConfirmed===true;ackLabel.append(ack,document.createTextNode(' この行の採取実績を原本の欄定義と照合し確認した'));details.append(ackLabel);details.open=ack.checked;box.append(details);del.type='button';del.textContent='この行を削除';del.onclick=()=>{box.remove();dirty=true;$('preview').hidden=true;$('print').disabled=true;};box.append(del);samples.append(box);}
- for(const r of saved.samples)addRow(r);add.onclick=()=>{addRow();dirty=true;$('preview').hidden=true;$('print').disabled=true;};
+ for(const[k,t]of [['actualKind','実績 KIND（原本コード）'],['actualSizeCount','実績 SIZE & NUMBER（原本表記）'],['actualSeal','実績 SEAL NO.'],['actualSampler','実績採取器（原本コード）'],['actualLocation','実績採取箇所（本船原本欄のみ転記）'],['actualContainer','実績容器（原本コード）']]){const choices=codeLists[k]?[['','未選択'],...codeLists[k].map(([v,t])=>[v,v+'：'+t])]:null;makeInput(act,k,t,savedRow[k],80,choices);}ack.type='checkbox';ack.dataset.prepField='actualConfirmed';ack.checked=savedRow.actualConfirmed===true;ackLabel.append(ack,document.createTextNode(' この行の採取実績を原本の欄定義と照合し確認した'));details.append(ackLabel);details.open=ack.checked;box.append(details);del.type='button';del.textContent='この行を削除';del.onclick=()=>{box.remove();renumberSamples();invalidateSamplePreview();};const copy=document.createElement('button');copy.type='button';copy.textContent='この行を複製（予定のみ）';copy.className='prep-copy-sample';copy.onclick=()=>{const next={};for(const k of ['side','tank','planMethod','planCount','planBottle'])next[k]=box.querySelector('[data-prep-field="'+k+'"]').value;if(addRow(next,box))invalidateSamplePreview();};box.append(copy,del);if(after&&after.parentNode===samples)samples.insertBefore(box,after.nextSibling);else samples.append(box);renumberSamples();return true;}
+ for(const r of saved.samples)addRow(r);add.onclick=()=>{if(addRow())invalidateSamplePreview();};
  const refBox=document.createElement('section'),refTitle=document.createElement('h3'),refHelp=document.createElement('p'),refList=document.createElement('div'),retry=document.createElement('button');refTitle.textContent='ケミカル原表参考値（実測値ではない）';retry.type='button';retry.textContent='品名から原表参考値を確認';refList.id='prep-chemical-values';refBox.append(refTitle,refHelp,retry,refList);host.append(refBox);
  let selectedRef=null;function showRef(){refList.replaceChildren();selectedRef=null;if(c.kind!=='ケミカル'){refHelp.textContent='案件の業務区分がケミカルの場合に、品名を照合します。石油類の補正値は流用しません。'+(saved.reference?' 以前の選択参考値は保存済みですが現在の品名・区分には適用しません。':'');return;}selectedRef=window.SkssCargoReference?.findExact(c.cargo)||null;if(!selectedRef){refHelp.textContent='一致する目視済み協会Word原表値を取得できません。未照合のExcel値は補完せず、別途原表で確認してください。'+(saved.reference?' 以前の選択参考値は保存済みですが現在の品名には適用しません。':'');return;}
  refHelp.textContent=selectedRef.name+'｜協会Word原表 No.'+selectedRef.wordNo+'（版未確認）'+(selectedRef.excelRow?'／△SG・△Vol一致のみ Excel Ver.1.1 '+selectedRef.excelRow+'行（密度定義は別）':'');for(let i=0;i<3;i++){const l=document.createElement('label'),x=document.createElement('input');x.type='checkbox';x.dataset.prepRef=String(i);x.disabled=selectedRef.values[i]===null;x.checked=!!(saved.reference?.name===selectedRef.name&&saved.reference.wordNo===selectedRef.wordNo&&JSON.stringify(saved.reference.values)===JSON.stringify(selectedRef.values)&&saved.reference.selected.includes(i));l.append(x,document.createTextNode(' '+['△SG/℃','△Vol/℃','SG 15/4℃（比重）'][i]+'：'+(selectedRef.values[i]??'未収録')+'（参考として確認）'));refList.append(l);} }
@@ -697,7 +701,7 @@ function checkPreparationCopies(prep,qty){if(!prep?.transferConfirmed)return;con
 function renderBatchRecordFields(c,saved){
  if(c)appendRecordPreparation(c);
  const heading=document.createElement('h2'), instructions=document.createElement('p');heading.textContent='記録簿の様式・部数';$('work-fields').append(heading);
- instructions.textContent=c?'様式にチェックを入れ、部数を指定してください。現場確認欄は空欄です。':'14様式を確認できます。上で対象案件を選ぶか、新規案件を登録すると選択できます。';
+ instructions.textContent=c?'1. 様式と部数を指定し、保存してください。次にWord出力を選択できます。現場確認欄は未確認のまま。':'14様式を確認できます。上で対象案件を選ぶか、新規案件を登録すると選択できます。';
  $('work-fields').append(instructions);
  const controls=document.createElement('div');controls.className='batch-record-controls';
  for(const [heading,codes] of recordGroups){
@@ -708,7 +712,7 @@ function renderBatchRecordFields(c,saved){
   row.className='batch-record-row';label.className='batch-record-label';
   check.type='checkbox';check.disabled=!c;check.name='select-'+code;check.checked=Object.hasOwn(saved?.qty||{},code);
   const titleNode=document.createElement('span');
-  titleNode.textContent=recordChoiceTitle(code)+(pages===null?'':sharedGuest?'（Word確認版）':'（原本 '+pages+'ページ／部）');label.append(check,titleNode);
+  titleNode.textContent=recordChoiceTitle(code)+(code==='S-12-05'?'（ブラウザー下書きのみ・Word対象外）':pages===null?'':sharedGuest?'（Word確認版）':'（原本 '+pages+'ページ／部）');label.append(check,titleNode);
   qtyLabel.textContent='部数';qty.name='qty-'+code;qty.type='number';qty.min=1;qty.max=30;qty.step=1;qty.required=true;
   qty.inputMode='numeric';qty.value=saved?.qty?.[code]??'1';qty.disabled=!check.checked;qty.setAttribute('aria-label',code+' 部数');
   check.addEventListener('change',()=>{qty.disabled=!check.checked;});
@@ -752,10 +756,10 @@ async function saveBatchRecord(c,form){
  validateOutput(k,d);
  await save({cases:state.cases.map(x=>x.id===c.id?{...x,recordPreparation:prep,outputs:{...x.outputs,[k]:d}}:x)});
  if(current==='record'&&recordMode===batchRecordMode&&$('work-case').value===c.id){
-  clean();drawBatchRecordOutput(state.cases.find(x=>x.id===c.id)||c,d);say('一括作成の下書きをこのブラウザーに保存しました。');
+  clean();drawBatchRecordOutput(state.cases.find(x=>x.id===c.id)||c,d);say('選択した記録簿を保存しました。Word出力へ進んでください。');requestAnimationFrame(()=>$('record-word-output-panel')?.scrollIntoView({block:'start'}));
  }
 }
-function workFields(){resetBatchPreview();$('label-print').replaceChildren();$('label-print').hidden=true;const c=state.cases.find(x=>x.id===$('work-case').value);$('preview').hidden=true;$('print').disabled=true;$('work-form').hidden=!c&&current!=='record';$('work-submit').disabled=!c;$('work-submit').textContent=current==='record'&&recordMode===batchRecordMode?'選んだ記録簿を保存・プレビュー':'保存してプレビュー';$('record-picker').hidden=current!=='record'||!c;$('work-fields').replaceChildren();$('work-selected').hidden=!c;$('work-selected').textContent=c?c.number+' ｜ '+c.title:'';$('work-case-help').textContent=!state.cases.length?'このブラウザーに案件がありません。「新規案件を登録」から作成できます。':(!c?'プルダウンから対象案件を選んでください。':'');if(!c){if(current==='record')renderBatchRecordFields(null,null);return;}
+function workFields(){resetBatchPreview();$('label-print').replaceChildren();$('label-print').hidden=true;const c=state.cases.find(x=>x.id===$('work-case').value);$('preview').hidden=true;$('print').disabled=true;$('work-form').hidden=!c&&current!=='record';$('work-submit').disabled=!c;$('work-submit').textContent=current==='record'&&recordMode===batchRecordMode?'1. 選んだ記録簿を保存・プレビュー':'保存してプレビュー';$('print').textContent=current==='record'&&recordMode===batchRecordMode?'下書きの印刷・PDF保存':'印刷・PDF保存';$('record-picker').hidden=current!=='record'||!c;$('work-fields').replaceChildren();$('work-selected').hidden=!c;$('work-selected').textContent=c?c.number+' ｜ '+c.title:'';$('work-case-help').textContent=!state.cases.length?'このブラウザーに案件がありません。「新規案件を登録」から作成できます。':(!c?'プルダウンから対象案件を選んでください。':'');if(!c){if(current==='record')renderBatchRecordFields(null,null);return;}
  const kOut=workKey(),saved=getDraft(c,current,kOut);
  if(current==='record'&&recordMode===batchRecordMode){renderBatchRecordFields(c,saved);return;}
  if(current==='label'){
@@ -784,7 +788,7 @@ function workFields(){resetBatchPreview();$('label-print').replaceChildren();$('
  for(const [label,k,n] of fs){const l=document.createElement('label');l.textContent=label;const x=document.createElement(n>150?'textarea':'input');x.name=k;x.maxLength=n;x.value=saved?.[k]||'';if(['requiredCount','bottleMl','actualCount'].includes(k)){x.inputMode='numeric';x.pattern='[0-9]{1,6}';}l.append(x);$('work-fields').append(l);}}
 
 $('work-case').addEventListener('change',()=>{if(!mayLeave()){$('work-case').value=activeCase;return;}activeCase=$('work-case').value;clean();say('');workFields();});
-$('work-form').addEventListener('input',e=>{if(e.target.id==='record-type')return;dirty=true;$('print').disabled=true;$('preview').hidden=true;$('label-print').hidden=true;});
+$('work-form').addEventListener('input',e=>{if(e.target.id==='record-type')return;dirty=true;$('print').disabled=true;$('preview').hidden=true;$('label-print').hidden=true;hideRecordWordControls();});
 $('work-form').addEventListener('submit',async e=>{e.preventDefault();if(busy||!state)return;const p=current,c=state.cases.find(x=>x.id===$('work-case').value);if(!c)return;busy=true;try{if(p==='record'&&recordMode===batchRecordMode){await saveBatchRecord(c,e.currentTarget);return;}const d=Object.fromEntries(new FormData(e.currentTarget));for(const k of Object.keys(d))d[k]=d[k].trim();const k=workKey();if(p==='record')d.recordType=recordMode;validateOutput(k,d);await save({cases:state.cases.map(x=>x.id===c.id?{...x,outputs:{...x.outputs,[k]:d}}:x)});if(current!==p||$('work-case').value!==c.id)return;clean();const lines=[(p==='record'&&modeToRecordCode.has(recordMode)?recordDisplayTitle(recordMode):labels[p])+(business?' ｜ '+business:'')+(p==='label'?(d.copies==='5'?'（正式5枚）':'（通常）'):'（下書き）'),c.number+' ｜ '+c.title,[c.kind,c.date,c.vessel,c.cargo,c.client&&'依頼者：'+c.client].filter(Boolean).join(' ｜ ')];if(p!=='label'&&(c.loadPort||c.dischargePlace))lines.push('積地・揚地：'+[c.loadPort,c.dischargePlace].filter(Boolean).join(' ／ '));if(p!=='label'&&(c.plannedDate||c.plannedQuantity))lines.push('【依頼書の予定・実績ではない】', [c.plannedDate,c.plannedQuantity].filter(Boolean).join(' ｜ '));if(p==='report'){if(d.heading)lines.push(d.heading);lines.push('【確認した事実】',c.fact,'【関係者からの説明】',c.statement,'【未確認事項】',c.pending);}else if(p==='label'){lines.push('サンプル番号：'+(d.number||'（未入力）'),'印刷枚数：'+d.copies+'枚（同じ内容）');fillLabelPrint(c,d);}else if(p==='record'){lines.push('記録簿区分：'+recordDisplayTitle(d.recordType));if(d.recordType==='見本採取'){if(d.tank)lines.push('タンクNo.・採取場所：'+d.tank);if(c.samplePlan||d.requiredCount||d.bottleMl){lines.push('【採取計画】',...[c.samplePlan,d.requiredCount&&('必要本数：'+d.requiredCount),d.bottleMl&&('瓶容量：'+d.bottleMl+' mL')].filter(Boolean));}lines.push('【採取実績】',d.actualCount!==''?'実採取本数：'+d.actualCount:'実採取本数：未入力');if(d.sealNo)lines.push('封印No.：'+d.sealNo);}lines.push('【作業内容・記録】',d.body);}else lines.push(d.body);$('preview').textContent=lines.join('\n');if(p==='label')attachLabelExcel($('preview'),c,d);$('preview').hidden=false;$('print').disabled=p==='label';say('このブラウザーに保存しました。');}catch(e){say(e.message||'保存できませんでした。');}finally{busy=false;}});
 function attachLabelExcel(preview,c,d){
  if(!['5','10'].includes(d.copies)){const m=document.createElement('p');m.textContent='通常1枚の原本出力は準備中です。正式5枚または通常10枚を選択してください。';preview.append(m);return;}
