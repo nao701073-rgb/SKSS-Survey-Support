@@ -1,0 +1,8 @@
+#section-index-priority{border:1px solid #c7d8e8;border-radius:12px;padding:.8rem;margin:.5rem 0 1rem;background:#f7fbff}
+#section-index-priority h3{font-size:1rem;color:#17446f;margin:0 0 .5rem}
+#section-index-priority details{background:white;margin:.5rem 0;border:1px solid #cbd7e3;border-radius:8px;padding:.6rem}
+#section-index-priority summary{font-weight:700;color:#17446f}
+#section-index-priority input,#section-index-priority select{max-width:100%;min-width:0;width:100%;box-sizing:border-box}
+#section-index-priority .section-index-card{border:1px solid #dbe5ee;border-radius:8px;padding:.65rem .8rem;margin:.5rem 0;overflow-wrap:anywhere;background:white}
+#section-index-priority .section-index-card h4,#section-index-priority .section-index-card p{margin:.1rem 0 .35rem}
+#section-index-priority .section-index-card a{display:block;margin:.3rem 0 .1rem;font-size:.9rem}

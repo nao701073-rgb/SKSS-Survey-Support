@@ -1,0 +1,198 @@
+{
+  "format": "skss-public-section-index-v1",
+  "family": "ibc",
+  "records": [
+    {
+      "id": "ibc-ref-1",
+      "section": "1.3 / 1.5.1.2",
+      "title_ja": "用語と認定機関",
+      "designation": "MSC.460(101)",
+      "edition": "IBC Code 2020 Editionに収録する2019改正",
+      "adoption": "2019-06-13",
+      "entry_into_force": "2021-01-01",
+      "source_url": "https://wwwcdn.imo.org/localresources/en/KnowledgeCentre/IndexofIMOResolutions/MSCResolutions/MSC.460%28101%29.pdf",
+      "source_kind": "公式補足索引",
+      "tags": [
+        "定義",
+        "密度",
+        "蒸気圧",
+        "基準温度",
+        "認定機関",
+        "証書"
+      ],
+      "page_start": 2,
+      "page_end": 5,
+      "page_type": "印刷頁"
+    },
+    {
+      "id": "ibc-ref-2",
+      "section": "15.8.25.1 / 15.15",
+      "title_ja": "特別要件の改正箇所",
+      "designation": "MSC.460(101)",
+      "edition": "IBC Code 2020 Editionに収録する2019改正",
+      "adoption": "2019-06-13",
+      "entry_into_force": "2021-01-01",
+      "source_url": "https://wwwcdn.imo.org/localresources/en/KnowledgeCentre/IndexofIMOResolutions/MSCResolutions/MSC.460%28101%29.pdf",
+      "source_kind": "公式補足索引",
+      "tags": [
+        "硫化水素",
+        "H2S",
+        "ガス検知",
+        "条項参照"
+      ],
+      "page_start": 5,
+      "page_end": 5,
+      "page_type": "印刷頁"
+    },
+    {
+      "id": "ibc-ref-3",
+      "section": "16.2.7",
+      "title_ja": "荷役後の洗浄に関する改正箇所",
+      "designation": "MSC.460(101)",
+      "edition": "IBC Code 2020 Editionに収録する2019改正",
+      "adoption": "2019-06-13",
+      "entry_into_force": "2021-01-01",
+      "source_url": "https://wwwcdn.imo.org/localresources/en/KnowledgeCentre/IndexofIMOResolutions/MSCResolutions/MSC.460%28101%29.pdf",
+      "source_kind": "公式補足索引",
+      "tags": [
+        "プリウォッシュ",
+        "予備洗浄",
+        "MARPOL附属書II",
+        "残留物"
+      ],
+      "page_start": 5,
+      "page_end": 6,
+      "page_type": "印刷頁"
+    },
+    {
+      "id": "ibc-ref-4",
+      "section": "17.1 / 17.2 / 第17章",
+      "title_ja": "貨物別運送条件の照会先",
+      "designation": "MSC.460(101)",
+      "edition": "IBC Code 2020 Editionに収録する2019改正",
+      "adoption": "2019-06-13",
+      "entry_into_force": "2021-01-01",
+      "source_url": "https://wwwcdn.imo.org/localresources/en/KnowledgeCentre/IndexofIMOResolutions/MSCResolutions/MSC.460%28101%29.pdf",
+      "source_kind": "公式補足索引",
+      "tags": [
+        "品名",
+        "汚染区分",
+        "船型",
+        "タンク",
+        "計測",
+        "ガス検知",
+        "消防設備",
+        "特別要件",
+        "混合物"
+      ],
+      "page_start": 6,
+      "page_end": 57,
+      "page_type": "印刷頁"
+    },
+    {
+      "id": "ibc-ref-5",
+      "section": "第18章",
+      "title_ja": "コード適用範囲外貨物の確認先",
+      "designation": "MSC.460(101)",
+      "edition": "IBC Code 2020 Editionに収録する2019改正",
+      "adoption": "2019-06-13",
+      "entry_into_force": "2021-01-01",
+      "source_url": "https://wwwcdn.imo.org/localresources/en/KnowledgeCentre/IndexofIMOResolutions/MSCResolutions/MSC.460%28101%29.pdf",
+      "source_kind": "公式補足索引",
+      "tags": [
+        "対象外貨物",
+        "MARPOL附属書II",
+        "汚染区分"
+      ],
+      "page_start": 58,
+      "page_end": 59,
+      "page_type": "印刷頁"
+    },
+    {
+      "id": "ibc-ref-6",
+      "section": "19.1–19.6 / 第19章",
+      "title_ja": "国際規格上の貨物名称の索引",
+      "designation": "MSC.460(101)",
+      "edition": "IBC Code 2020 Editionに収録する2019改正",
+      "adoption": "2019-06-13",
+      "entry_into_force": "2021-01-01",
+      "source_url": "https://wwwcdn.imo.org/localresources/en/KnowledgeCentre/IndexofIMOResolutions/MSCResolutions/MSC.460%28101%29.pdf",
+      "source_kind": "公式補足索引",
+      "tags": [
+        "英名",
+        "異名",
+        "正式品名",
+        "貨物書類",
+        "UN番号は別規格"
+      ],
+      "page_start": 60,
+      "page_end": 116,
+      "page_type": "印刷頁"
+    },
+    {
+      "id": "ibc-ref-7",
+      "section": "第21章",
+      "title_ja": "貨物評価および運送条件の割当根拠",
+      "designation": "MSC.460(101)",
+      "edition": "IBC Code 2020 Editionに収録する2019改正",
+      "adoption": "2019-06-13",
+      "entry_into_force": "2021-01-01",
+      "source_url": "https://wwwcdn.imo.org/localresources/en/KnowledgeCentre/IndexofIMOResolutions/MSCResolutions/MSC.460%28101%29.pdf",
+      "source_kind": "公式補足索引",
+      "tags": [
+        "安全",
+        "汚染",
+        "GESAMP",
+        "評価基準",
+        "条件割当"
+      ],
+      "page_start": 117,
+      "page_end": 133,
+      "page_type": "印刷頁"
+    },
+    {
+      "id": "ibc-ref-8",
+      "section": "2.9.2.1",
+      "title_ja": "船体の浸水防止関連改正",
+      "designation": "MEPC.345(78) / MSC.526(106)",
+      "edition": "IBC Code 2020 Edition, Supplement July 2024",
+      "adoption": "2022-06-10 / 2022-11-10",
+      "entry_into_force": "2024-07-01",
+      "source_url": "https://wwwcdn.imo.org/localresources/en/publications/Documents/Supplements/English/QE100E_supplement_July2024_PQ.pdf#page=2",
+      "source_kind": "公式補足索引",
+      "tags": [
+        "復原性",
+        "船体開口部",
+        "水密扉",
+        "風雨密扉",
+        "貨物タンク配置"
+      ],
+      "page_start": 2,
+      "page_end": 2,
+      "page_type": "追補印刷頁"
+    },
+    {
+      "id": "ibc-ref-9",
+      "section": "1 / 2.1–2.2",
+      "title_ja": "暫定分類・未掲載液体貨物の照会先",
+      "designation": "MEPC.2/Circ.32",
+      "edition": "2026-12-01発行、旧同名回章を置換",
+      "adoption": null,
+      "entry_into_force": null,
+      "source_url": "https://wwwcdn.imo.org/localresources/en/OurWork/Environment/Documents/TripartiteAgreementsWeb/MEPC.2-Circ.32.pdf#page=1",
+      "source_kind": "公式最新回章補足索引",
+      "tags": [
+        "暫定分類",
+        "三国間協定",
+        "商品名",
+        "混合物",
+        "添加剤",
+        "植物油別名",
+        "バイオ燃料"
+      ],
+      "page_start": 1,
+      "page_end": 2,
+      "page_type": "回章冒頭頁"
+    }
+  ]
+}

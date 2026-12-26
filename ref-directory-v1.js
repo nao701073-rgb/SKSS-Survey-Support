@@ -3,6 +3,8 @@
  const refs=document.getElementById('refs'),tabs=document.getElementById('ref-work-categories'),host=document.getElementById('ref-directory-links');
  if(!refs||!tabs||!host)return;
  const items=[
+ ['ibc-sections-box','IBC Code 条項索引','chemical oil marine shared'],
+ ['api-sections-box','API 条項索引','chemical oil marine shared'],
  ['local-reference-box','ケミカル検索','chemical'],
  ['ref-tank-work','Tank Cleaning Guide','chemical oil'],
  ['sk-manual-box','SK原表 53B・54B','chemical oil shared'],
@@ -28,7 +30,7 @@
    const target=document.getElementById(id);if(!target||target.hidden)continue;
    const button=document.createElement('button');button.type='button';button.textContent=label;button.dataset.refJump=id;
    button.addEventListener('click',()=>{
-    if(target.hidden)return;if(target.tagName==='DETAILS')target.open=true;
+    if(target.hidden)return;for(let e=target.parentElement;e;e=e.parentElement){if(e.tagName==='DETAILS')e.open=true;}if(target.tagName==='DETAILS')target.open=true;
     const focus=target.querySelector('summary,h2,h3,input,select');if(focus){if(!focus.matches('summary,input,select,button,a'))focus.tabIndex=-1;focus.focus({preventScroll:true});}
     target.scrollIntoView({block:'start'});
    });host.append(button);
