@@ -1,0 +1,59 @@
+'use strict';
+(()=>{
+ const refs=document.getElementById('refs'),tabs=document.getElementById('ref-work-categories'),host=document.getElementById('ref-directory-links');
+ if(!refs||!tabs||!host)return;
+ const items=[
+ ['local-reference-box','ケミカル検索','chemical'],
+ ['ref-tank-work','Tank Cleaning Guide','chemical oil'],
+ ['sk-manual-box','SK原表 53B・54B','chemical oil shared'],
+ ['petroleum-box','石油計量表 XI／XII','oil shared'],
+ ['table52-box','Table 52','oil shared'],
+ ['public-num-box','計量・ガス数表','chemical oil shared'],
+ ['propylene-box','プロピレン 気相換算','chemical oil shared'],
+ ['unit-factors','単位換算','chemical oil shared'],
+ ['gomo-public-guide','GOMO','marine'],
+ ['api-bibliography-box','API書誌案内（本文なし）','oil marine'],
+ ['local-standard-box','規格・登録資料','all'],
+ ];
+ let previous='';
+ function render(){
+  const selected=tabs.querySelector('[data-ref-work][aria-pressed="true"]')?.dataset.refWork||'all';
+  const list=items.filter(([id,label,cats])=>selected==='all'||cats==='all'||cats.split(' ').includes(selected));
+  const shown=list.filter(([id])=>{const e=document.getElementById(id);return e&&!e.hidden});
+  const signature=shown.map(x=>x[0]).join('|');if(signature===previous)return;previous=signature;
+  host.replaceChildren();
+  for(const [id,label] of shown){
+   const target=document.getElementById(id);if(!target||target.hidden)continue;
+   const button=document.createElement('button');button.type='button';button.textContent=label;button.dataset.refJump=id;
+   button.addEventListener('click',()=>{
+    if(target.hidden)return;if(target.tagName==='DETAILS')target.open=true;
+    const focus=target.querySelector('summary,h2,h3,input,select');if(focus){if(!focus.matches('summary,input,select,button,a'))focus.tabIndex=-1;focus.focus({preventScroll:true});}
+    target.scrollIntoView({block:'start'});
+   });host.append(button);
+  }
+ }
+ tabs.addEventListener('click',render);
+ new MutationObserver(render).observe(refs,{attributes:true,subtree:true,attributeFilter:['hidden','aria-pressed']});
+ render();
+})();
+;(()=>{
+ const $=id=>document.getElementById(id),box=$('api-bibliography-box'),desk=$('desk'),tabs=$('ref-work-categories');
+ if(!box||!desk||!tabs)return;
+ const norm=v=>String(v).normalize('NFKC').toLowerCase().trim();
+ const live=()=>!desk.hidden&&typeof key!=='undefined'&&!!key;
+ const status=$('api-bibliography-status'),query=$('api-bibliography-query'),results=$('api-bibliography-results'),retry=$('api-bibliography-retry');
+ let rows=null,epoch=0,ctrl=null;
+ function clear(){epoch++;ctrl?.abort();ctrl=null;rows=null;query.value='';results.replaceChildren();status.textContent='';retry.hidden=true;}
+ const el=(tag,t)=>{const d=document.createElement(tag);d.textContent=t;return d};
+ function draw(){results.replaceChildren();if(!rows||!live())return;
+  const selected=tabs.querySelector('[data-ref-work][aria-pressed="true"]')?.dataset.refWork||'all',q=norm(query.value);
+  const hits=rows.filter(r=>(selected==='marine'?r.category==='マリン':selected==='oil'?r.category==='オイル／規格':true)&&norm([r.designation,r.topic_ja,r.edition].join(' ')).includes(q));
+  results.append(el('p',hits.length+'件（書誌のみ）'));for(const r of hits){const a=el('article','');a.className='api-bib-card';a.append(el('h4',r.designation+'｜'+r.topic_ja),el('p',r.edition),el('small','支給物理ページ：'+r.supplied_physical_pages+'｜'+r.category+'｜'+r.availability));results.append(a);}
+ }
+ async function load(){if(!live()||!box.open||rows||ctrl)return;let id=++epoch;ctrl=new AbortController();retry.hidden=true;status.textContent='書誌を取得中…';
+  try{const r=await fetch('public-api-bibliography-v1.json',{cache:'no-cache',credentials:'same-origin',signal:ctrl.signal});if(!r.ok)throw Error('取得失敗');const a=await r.arrayBuffer();const sha=[...new Uint8Array(await crypto.subtle.digest('SHA-256',a))].map(x=>x.toString(16).padStart(2,'0')).join('');if(a.byteLength!==22952||sha!=='19518085d94913e437ea00861fefa0a29c5d8073a888533a287e0fe94eb28cd0')throw Error('照合不一致');const d=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(a));if(d.format!=='skss-public-bibliography-v1'||d.records?.length!==73||!d.records.every(r=>Object.keys(r).sort().join(',')==='availability,category,designation,edition,status,supplied_physical_pages,topic_ja'&&Number.isInteger(r.supplied_physical_pages)&&r.supplied_physical_pages>0&&['オイル／規格','マリン'].includes(r.category)&&['designation','topic_ja','edition','status','availability'].every(k=>typeof r[k]==='string'&&r[k].trim()))||d.records.reduce((n,r)=>n+r.supplied_physical_pages,0)!==2581)throw Error('構成不一致');if(id!==epoch||!live())return;rows=d.records;status.textContent='73件・書誌読込済み（原本本文なし）';draw();
+  }catch(e){if(id===epoch&&live()){status.textContent='書誌を取得できませんでした。'+e.message;retry.hidden=false;}}finally{if(id===epoch)ctrl=null;}
+ }
+ box.addEventListener('toggle',load);query.addEventListener('input',draw);retry.addEventListener('click',load);tabs.addEventListener('click',draw);
+ new MutationObserver(()=>{if(!live())clear();else void load()}).observe(desk,{attributes:true,attributeFilter:['hidden']});window.addEventListener('pagehide',clear);if(live())void load();
+})();
