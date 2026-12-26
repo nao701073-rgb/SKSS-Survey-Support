@@ -193,6 +193,52 @@
       "page_start": 1,
       "page_end": 2,
       "page_type": "回章冒頭頁"
+    },
+    {
+      "id": "ibc-ref-10",
+      "section": "第17章",
+      "title_ja": "スチレンモノマー（Styrene monomer）品名の所在",
+      "designation": "MSC.460(101)",
+      "edition": "IBC Code 2020 Editionに収録する2019改正",
+      "adoption": "2019-06-13",
+      "entry_into_force": "2021-01-01",
+      "source_url": "https://wwwcdn.imo.org/localresources/en/KnowledgeCentre/IndexofIMOResolutions/MSCResolutions/MSC.460%28101%29.pdf#page=52",
+      "source_kind": "公式補足索引",
+      "tags": [
+        "スチレンモノマー",
+        "スチレン",
+        "Styrene monomer",
+        "Styrol",
+        "品名",
+        "別名",
+        "異名"
+      ],
+      "page_start": 51,
+      "page_end": 51,
+      "page_type": "印刷頁（PDF物理頁 52）"
+    },
+    {
+      "id": "ibc-ref-11",
+      "section": "第19章",
+      "title_ja": "Styrol（スチレンモノマーの異名）の所在",
+      "designation": "MSC.460(101)",
+      "edition": "IBC Code 2020 Editionに収録する2019改正",
+      "adoption": "2019-06-13",
+      "entry_into_force": "2021-01-01",
+      "source_url": "https://wwwcdn.imo.org/localresources/en/KnowledgeCentre/IndexofIMOResolutions/MSCResolutions/MSC.460%28101%29.pdf#page=111",
+      "source_kind": "公式補足索引",
+      "tags": [
+        "スチレンモノマー",
+        "スチレン",
+        "Styrene monomer",
+        "Styrol",
+        "品名",
+        "別名",
+        "異名"
+      ],
+      "page_start": 110,
+      "page_end": 110,
+      "page_type": "印刷頁（PDF物理頁 111）"
     }
   ]
 }

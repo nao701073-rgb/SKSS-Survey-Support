@@ -6,13 +6,15 @@
  const live=()=>!desk.hidden&&typeof key!=='undefined'&&!!key;
  const allowedIbc=new Set([
  'https://wwwcdn.imo.org/localresources/en/KnowledgeCentre/IndexofIMOResolutions/MSCResolutions/MSC.460%28101%29.pdf',
+ 'https://wwwcdn.imo.org/localresources/en/KnowledgeCentre/IndexofIMOResolutions/MSCResolutions/MSC.460%28101%29.pdf#page=52',
+ 'https://wwwcdn.imo.org/localresources/en/KnowledgeCentre/IndexofIMOResolutions/MSCResolutions/MSC.460%28101%29.pdf#page=111',
  'https://wwwcdn.imo.org/localresources/en/publications/Documents/Supplements/English/QE100E_supplement_July2024_PQ.pdf#page=2',
  'https://wwwcdn.imo.org/localresources/en/OurWork/Environment/Documents/TripartiteAgreementsWeb/MEPC.2-Circ.32.pdf#page=1'
  ]);
  const keys='adoption,designation,edition,entry_into_force,id,page_end,page_start,page_type,section,source_kind,source_url,tags,title_ja';
  const specs=[
- {name:'ibc',file:'public-ibc-section-index-v1.json',count:9,hash:'43e24ab3b2eab82dc4e0807a6ecd8ef7a0c19d0ec8ab631917ea15d69425885b',size:6526},
- {name:'api',file:'public-api-section-index-v1.json',count:46,hash:'0941c83f93cf00767794d2f87fcbcdf45ebe391dfe6033041418c9511e0ac495',size:27319}
+ {name:'ibc',file:'public-ibc-section-index-v1.json',count:11,hash:'f907cd47c7f0b4138cb5fc643dd850f4f2e54f4460d74cfea54231d50289eff8',size:8116},
+ {name:'api',file:'public-api-section-index-v1.json',count:47,hash:'9b60a90310102d37a8ac9937fe423d62502b299abac58a7061ead30c675f5d36',size:28291}
  ];
  function el(tag,txt){const d=document.createElement(tag);d.textContent=txt;return d}
  function valid(row,kind){return row&&Object.keys(row).sort().join(',')===keys&&
