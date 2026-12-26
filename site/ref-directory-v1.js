@@ -13,6 +13,7 @@
  ['unit-factors','単位換算','chemical oil shared'],
  ['gomo-public-guide','GOMO','marine'],
  ['api-bibliography-box','API書誌案内（本文なし）','oil marine'],
+ ['other-bibliography-box','貨物・貿易・マリン書誌（本文なし）','chemical oil marine bulk shared'],
  ['local-standard-box','規格・登録資料','all'],
  ];
  let previous='';
@@ -52,6 +53,27 @@
  }
  async function load(){if(!live()||!box.open||rows||ctrl)return;let id=++epoch;ctrl=new AbortController();retry.hidden=true;status.textContent='書誌を取得中…';
   try{const r=await fetch('public-api-bibliography-v1.json',{cache:'no-cache',credentials:'same-origin',signal:ctrl.signal});if(!r.ok)throw Error('取得失敗');const a=await r.arrayBuffer();const sha=[...new Uint8Array(await crypto.subtle.digest('SHA-256',a))].map(x=>x.toString(16).padStart(2,'0')).join('');if(a.byteLength!==22952||sha!=='19518085d94913e437ea00861fefa0a29c5d8073a888533a287e0fe94eb28cd0')throw Error('照合不一致');const d=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(a));if(d.format!=='skss-public-bibliography-v1'||d.records?.length!==73||!d.records.every(r=>Object.keys(r).sort().join(',')==='availability,category,designation,edition,status,supplied_physical_pages,topic_ja'&&Number.isInteger(r.supplied_physical_pages)&&r.supplied_physical_pages>0&&['オイル／規格','マリン'].includes(r.category)&&['designation','topic_ja','edition','status','availability'].every(k=>typeof r[k]==='string'&&r[k].trim()))||d.records.reduce((n,r)=>n+r.supplied_physical_pages,0)!==2581)throw Error('構成不一致');if(id!==epoch||!live())return;rows=d.records;status.textContent='73件・書誌読込済み（原本本文なし）';draw();
+  }catch(e){if(id===epoch&&live()){status.textContent='書誌を取得できませんでした。'+e.message;retry.hidden=false;}}finally{if(id===epoch)ctrl=null;}
+ }
+ box.addEventListener('toggle',load);query.addEventListener('input',draw);retry.addEventListener('click',load);tabs.addEventListener('click',draw);
+ new MutationObserver(()=>{if(!live())clear();else void load()}).observe(desk,{attributes:true,attributeFilter:['hidden']});window.addEventListener('pagehide',clear);if(live())void load();
+})();
+;(()=>{
+ const $=id=>document.getElementById(id),box=$('other-bibliography-box'),desk=$('desk'),tabs=$('ref-work-categories');
+ if(!box||!desk||!tabs)return;
+ const norm=v=>String(v).normalize('NFKC').toLowerCase().trim(),live=()=>!desk.hidden&&typeof key!=='undefined'&&!!key;
+ const status=$('other-bibliography-status'),query=$('other-bibliography-query'),results=$('other-bibliography-results'),retry=$('other-bibliography-retry');
+ let rows=null,epoch=0,ctrl=null;
+ const cats={chemical:'ケミカル',oil:'オイル',marine:'マリン',bulk:'バルク',shared:'規格／貿易'};
+ function clear(){epoch++;ctrl?.abort();ctrl=null;rows=null;query.value='';results.replaceChildren();status.textContent='';retry.hidden=true;}
+ const el=(tag,t)=>{const d=document.createElement(tag);d.textContent=t;return d};
+ function draw(){results.replaceChildren();if(!rows||!live())return;
+  const selected=tabs.querySelector('[data-ref-work][aria-pressed="true"]')?.dataset.refWork||'all',q=norm(query.value),hits=rows.filter(r=>(selected==='all'||r.category.includes(cats[selected]||'\u0000'))&&norm([r.group,r.designation,r.topic_ja,r.edition].join(' ')).includes(q));
+  results.append(el('p',hits.length+'件（章別書誌を含む・本文なし）'));
+  for(const group of [...new Set(hits.map(r=>r.group))]){const sub=hits.filter(r=>r.group===group);const heading=el('h3',group+(group==='Carefully to Carry 2023'?'（1書籍・章別）':''));results.append(heading);for(const r of sub){const a=el('article','');a.className='api-bib-card';a.append(el('h4',r.designation+'｜'+r.topic_ja),el('p',r.edition),el('small','支給物理ページ：'+r.supplied_physical_pages+'｜'+r.category+'｜'+r.availability));results.append(a);}}
+ }
+ async function load(){if(!live()||!box.open||rows||ctrl)return;let id=++epoch;ctrl=new AbortController();retry.hidden=true;status.textContent='書誌を取得中…';
+  try{const r=await fetch('public-other-bibliography-v1.json',{cache:'no-cache',credentials:'same-origin',signal:ctrl.signal});if(!r.ok)throw Error('取得失敗');const a=await r.arrayBuffer();const sha=[...new Uint8Array(await crypto.subtle.digest('SHA-256',a))].map(x=>x.toString(16).padStart(2,'0')).join('');if(a.byteLength!==12511||sha!=='ba6632ebf68c4cbe62e95809d9b38d03502af63297e61f43c216184889803a46')throw Error('照合不一致');const d=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(a));if(d.format!=='skss-public-other-bibliography-v1'||d.records?.length!==39||!d.records.every(r=>Object.keys(r).sort().join(',')==='availability,category,designation,edition,group,status,supplied_physical_pages,topic_ja'&&Number.isInteger(r.supplied_physical_pages)&&r.supplied_physical_pages>0&&['group','category','designation','topic_ja','edition','status','availability'].every(k=>typeof r[k]==='string'&&r[k].trim()))||d.records.filter(r=>r.group==='Carefully to Carry 2023').length!==33||d.records.filter(r=>r.group==='Incoterms 2020').length!==1||d.records.filter(r=>r.group.startsWith('UK P&I')).length!==5)throw Error('構成不一致');if(id!==epoch||!live())return;rows=d.records;status.textContent='39件・書誌読込済み（章別書誌を含む・本文なし）';draw();
   }catch(e){if(id===epoch&&live()){status.textContent='書誌を取得できませんでした。'+e.message;retry.hidden=false;}}finally{if(id===epoch)ctrl=null;}
  }
  box.addEventListener('toggle',load);query.addEventListener('input',draw);retry.addEventListener('click',load);tabs.addEventListener('click',draw);
